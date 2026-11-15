@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DonatShop</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#f2f4fb;--card:#fff;--tx:#10131f;--mu:#69708a;--ac:#3b6cff;--bd:#e1e5f2;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1020;--card:#171b30;--tx:#f1f3fb;--mu:#8d94b3;--bd:#262b47;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1020;--card:#171b30;--tx:#f1f3fb;--mu:#8d94b3;--bd:#262b47;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.w{max-width:480px;margin:0 auto;padding:14px}
+small{display:block;font-size:10px;letter-spacing:.06em;color:var(--mu);text-transform:uppercase}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.gr{flex:1;display:flex;flex-direction:column}
+.av{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#c77dff,#7b61ff)}
+.chip{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:8px 12px;cursor:pointer;font:inherit}
+.bal,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:10px}
+.bal strong{font-size:22px;display:block}
+.btn{background:var(--ac);color:#fff;border:0;border-radius:12px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer}
+.btn.big{width:100%;padding:14px;margin-top:4px}
+.btn.sm{padding:4px 12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two button{background:var(--card);border:1px solid var(--bd);color:var(--tx);border-radius:14px;padding:12px;font:inherit;font-weight:600;cursor:pointer}
+.ban{border-radius:18px;padding:18px;background:linear-gradient(120deg,#2b4bd8,#7a3ff0);color:#fff;margin:12px 0}
+.ban small{color:#cdd6ff}.ban h2{margin:4px 0;font-size:20px}.ban p{margin:0;font-size:13px;opacity:.85}
+.kt{text-align:center;color:var(--ac);letter-spacing:.06em;margin:18px 0 12px;font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cat{aspect-ratio:3/4;border:0;border-radius:16px;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:10px;text-align:left;position:relative;overflow:hidden;cursor:pointer;font:inherit}
+.em{position:absolute;top:14px;left:50%;transform:translateX(-50%);font-size:42px}
+.cat b{font-size:13px;line-height:1.15}
+.cat i{font-style:normal;font-size:9px;background:rgba(255,255,255,.22);border-radius:8px;padding:3px 6px;margin-top:5px}
+.mu{color:var(--mu);text-align:center}
+.r{display:flex;align-items:center;gap:8px;font-weight:600}
+.x{background:none;border:0;color:var(--mu);font-size:16px;cursor:pointer}
+.st{font-size:11px;background:rgba(255,170,0,.18);color:#b36b00;padding:4px 8px;border-radius:8px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;background:var(--card);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;background:none;border:0;color:var(--mu);font:inherit;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;border-radius:12px;cursor:pointer}
+nav .on{background:var(--ac);color:#fff}
+.sh{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:5}
+.sh.on{display:flex}
+.sc{background:var(--bg);width:100%;max-width:480px;max-height:85%;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:18px}
+input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;margin-bottom:8px}
+#t{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#222;color:#fff;padding:10px 14px;border-radius:12px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;font-size:13px}
+</style></head><body>
+<div class="w" id="app"></div>
+<nav>
+<button data-v="home" onclick="go('home')"><span>🏠</span>Asosiy</button>
+<button data-v="cart" onclick="go('cart')"><span>🛒</span>Savat <span id="cn"></span></button>
+<button data-v="hist" onclick="go('hist')"><span>🕘</span>Buyurtmalar tarixi</button>
+</nav>
+<div class="sh" id="sh" onclick="if(event.target==this)shut()"></div>
+<div id="t"></div>
+<script>
+const C=[
+{n:"Mobile Legends",s:"ALMAZ & PASS",e:"⚔️",g:["#5b3df5","#c13bd6"],f:["Player ID","Server ID"],p:[["86 almaz",16000],["172 almaz",32000],["344 almaz",62000],["Haftalik pass",28000]]},
+{n:"PUBG Mobile",s:"UC & PRIME",e:"🪖",g:["#3a4a5c","#a8741a"],f:["Player ID"],p:[["60 UC",12000],["325 UC",58000],["660 UC",115000]]},
+{n:"Free Fire",s:"ALMAZ & OBUNA",e:"🔥",g:["#f0620f","#7b1fa2"],f:["Player ID"],p:[["100 almaz",13000],["310 almaz",38000],["Haftalik obuna",30000]]},
+{n:"Telegram Stars",s:"STARS",e:"⭐",g:["#2b7cff","#8a5cf6"],f:["Telegram username"],p:[["50 Stars",12000],["100 Stars",23000],["500 Stars",110000]]},
+{n:"Telegram Premium",s:"PREMIUM",e:"💎",g:["#6a4cff","#d04cc4"],f:["Telegram username"],p:[["3 oy",190000],["6 oy",250000],["12 oy",430000]]},
+{n:"Steam",s:"WALLET USD",e:"🎮",g:["#1b2838","#2a6f97"],f:["Steam login"],p:[["5 USD",68000],["10 USD",132000],["20 USD",260000]]}
+];
+const $=s=>document.querySelector(s);
+let v="home",cart=[],hist=[],bal=0;
+const F=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g," ");
+const E=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+function toast(t){const b=$("#t");b.textContent=t;b.style.opacity=1;clearTimeout(toast.i);toast.i=setTimeout(()=>b.style.opacity=0,2200)}
+function go(x){v=x;draw()}
+function theme(){const r=document.documentElement;const d=r.dataset.theme?r.dataset.theme=="dark":matchMedia("(prefers-color-scheme: dark)").matches;r.dataset.theme=d?"light":"dark"}
+function draw(){
+let h="";
+if(v=="home"){
+const u=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initDataUnsafe&&Telegram.WebApp.initDataUnsafe.user;
+h=`<div class="top"><div class="av"></div><div class="gr"><small>Salom,</small><b>${E(u?u.first_name:"do’st")}</b></div><button class="chip" onclick="theme()">🌙</button></div>
+<div class="bal"><div><small>Balans</small><strong>${F(bal)} So’m</strong></div><button class="btn" onclick="toast('To’lov bo’limi hali ulanmagan')">+ To’ldirish</button></div>
+<div class="two"><button onclick="toast('Kanal havolasi qo’shiladi')">✈️ Bizning telegram</button><button onclick="toast('Admin havolasi qo’shiladi')">🎧 Yordam</button></div>
+<div class="ban"><small>Maxsus</small><h2>Tez va arzon donat</h2><p>O’yinni tanlang, ID kiriting, buyurtma bering</p></div>
+<h3 class="kt">KATEGORIYALAR</h3>
+<div class="grid">${C.map((c,i)=>`<button class="cat" style="background:linear-gradient(145deg,${c.g[0]},${c.g[1]})" onclick="openC(${i})"><span class="em">${c.e}</span><b>${c.n}</b><i>${c.s}</i></button>`).join("")}</div>`;
+}else if(v=="cart"){
+const t=cart.reduce((a,x)=>a+x.p,0);
+h=`<h3 class="kt">SAVAT</h3>`+(cart.length?cart.map((x,i)=>`<div class="row"><div><b>${E(x.g)}: ${E(x.l)}</b><small>${E(x.id)}</small></div><div class="r">${F(x.p)}<button class="x" onclick="del(${i})">✕</button></div></div>`).join("")+`<div class="row"><b>Jami</b><b>${F(t)} So’m</b></div><button class="btn big" onclick="order()">Buyurtma berish</button>`:`<p class="mu">Savat bo’sh. Asosiy sahifadan o’yin tanlang.</p>`);
+}else{
+h=`<h3 class="kt">BUYURTMALAR TARIXI</h3>`+(hist.length?hist.map(o=>`<div class="row"><div><b>${F(o.t)} So’m</b><small>${E(o.d)} · ${o.n} ta mahsulot</small></div><span class="st">Kutilmoqda</span></div>`).join(""):`<p class="mu">Hali buyurtma yo’q</p>`);
+}
+$("#app").innerHTML=h;
+document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
+$("#cn").textContent=cart.length||"";
+}
+function openC(i){const c=C[i];
+$("#sh").innerHTML=`<div class="sc"><div class="hd"><b>${c.n}</b><button class="x" onclick="shut()">✕</button></div>`+c.f.map((f,j)=>`<input id="f${j}" placeholder="${f}" autocomplete="off">`).join("")+c.p.map((p,j)=>`<div class="row"><span>${p[0]}</span><span class="r">${F(p[1])} So’m<button class="btn sm" onclick="add(${i},${j})">+</button></span></div>`).join("")+`</div>`;
+$("#sh").className="sh on"}
+function shut(){$("#sh").className="sh"}
+function add(i,j){const c=C[i],ids=c.f.map((f,k)=>$("#f"+k).value.trim());
+if(ids.some(x=>!x)){toast("Avval "+c.f.join(" va ")+" kiriting");return}
+cart.push({g:c.n,l:c.p[j][0],p:c.p[j][1],id:ids.join(" / ")});toast("Savatga qo’shildi");draw()}
+function del(i){cart.splice(i,1);draw()}
+function order(){const t=cart.reduce((a,x)=>a+x.p,0),w=window.Telegram&&Telegram.WebApp;if(w&&w.initData){w.sendData(JSON.stringify({items:cart.map(x=>({g:x.g,l:x.l,id:x.id}))}));return}hist.unshift({n:cart.length,t:t,d:new Date().toLocaleString("uz")});cart=[];toast("Buyurtma yuborildi (namuna)");go("hist")}
+draw();
+</script></body></html>
