@@ -17,7 +17,7 @@ Mavjud Mini App dizayni saqlangan. Python 3.10+ va SQLite bilan ishlaydigan back
    ```
    Termuxda doimiy ishlashi kafolatlanmaydi. Linux VPS da systemd yoki boshqa process supervisor bilan ishga tushiring. `DB_PATH` orqali doimiy diskdagi bazani tanlash mumkin.
 5. Admin chatidan /start, /admin, /catalog yuboring. Har bir sotiladigan mahsulot uchun **Stars (XTR)** narxini /price MAHSULOT_ID NARX orqali belgilang. Boshlanishida narxlar ataylab 0 (sotuv o'chirilgan). Eski so'm narxlarini avtomatik Starsga aylantirmadik.
-6. Mijoz /start orqali do'konni ochadi, savatni yuboradi, botda joriy narxni tekshiradi va /confirm ID orqali Telegram Stars hisob-fakturasini oladi. Bot Telegram'dan successful_payment kelgandan keyingina to'lovni qayd etadi. Mahsulot yetkazilishi avtomatik emas; admin yetkazgach /done ID. Sotib olishdan oldin sotuvchi mahsulot mavjudligi va qaytarish shartlarini tekshirishi kerak.
+6. Mijoz /start orqali do'konni ochadi, savatni yuboradi, botda joriy narxni tekshiradi va /confirm ID orqali Telegram Stars hisob-fakturasini oladi. Bot Telegram'dan successful_payment kelgandan keyingina to'lovni qayd etadi. Sukut bo’yicha mahsulot yetkazilishi qo’lda; admin yetkazgach /done ID. YuPay avtomatik rejimini quyidagi bo’limdan sozlash mumkin. Sotib olishdan oldin sotuvchi mahsulot mavjudligi va qaytarish shartlarini tekshirishi kerak.
 
 ## Administrator
 
@@ -37,6 +37,16 @@ OPENAI_API_KEY va OPENAI_MODEL maxfiy muhitda sozlansa, oddiy mijoz savollariga 
 
 ## Sinov
 
-`python3 -m unittest -v` — mahalliy baza, narx, egasi, to'lov va status tekshiruvlari. Production token, jonli to'lovlar va hosting alohida sinovdan o'tishi kerak. Baza va server loglarini zaxiralang. Bu dastlabki versiya; yetkazib beruvchi integratsiyasi yo'q.
+`python3 -m unittest -v` — mahalliy baza, narx, egasi, to'lov va status tekshiruvlari. Production token, jonli to'lovlar va hosting alohida sinovdan o'tishi kerak. Baza va server loglarini zaxiralang. Bu dastlabki versiya; Yetkazib beruvchi integratsiyasi faqat ixtiyoriy va sozlanganidan keyin ishlaydi.
 
 Telegram Stars qoidalari: https://core.telegram.org/bots/payments-stars
+
+## Ixtiyoriy avtomatik yetkazish: YuPay Merchant
+
+- YuPay — tashqi ulgurji ta'minotchi. Havola: https://reseller.yupay.uz/en/docs . Savdo hisobingiz, API kalitingiz va oldindan to'ldirilgan depozit kerak; API real xarid qiladi va sandbox yo'q. Hisob, tariflar va mahsulot mavjudligi egasi tomonidan tekshiriladi.
+- `AUTO_DELIVERY=0` sukut bo'yicha. `YUPAY_API_KEY` ni faqat VPS maxfiy muhitiga kiriting. `GET /merchant/v1/me` va `GET /merchant/v1/catalog` orqali hisob va SKUlarni tekshiring; ular xarid emas.
+- `yupay-products.example.json` faqat shakl namunasi (soxta SKU, nol narx). Uni `yupay-products.json` ga ko'chiring. Har bir mahalliy o'yin/mahsulot uchun haqiqiy SKU, kind, joriy expected_price, talab qilinadigan fields va player check brand/player_field/server_field qiymatlarini katalogdan qo'lda moslang. "unit" uchun quantity, "amount" uchun amount_usd ham kerak. Faqat validator ishlamaydigan va tekshirilgan voucher/subscription mahsulotiga allow_without_validation=true qo'ying. Xaridor ID qiymatlari Mini App tartibida yuboriladi.
+- `YUPAY_MAX_ORDER_USD` — owner belgilaydigan har bir xarid uchun maksimal dollar miqdori (ta'minotchi 2% narx toleransi ham hisobga olinadi). Yetkazib berish rejimida bitta buyurtmada bitta mahsulot sotiladi. Sotuvchi Stars narxlarini, valyuta konvertatsiyasi, komissiya va depozitni foydali hamda mos qilib alohida belgilashi shart; bu dastur ularni avtomatik hisoblamaydi.
+- `AUTO_DELIVERY=1` faqat egasi hisob, katalog, narx, shartlar va limitni tasdiqlagach yoqiladi. O'yin ID validatorida valid natija talab qilinadi. To'lov tasdiqlanishidan oldin real buyurtma yuborilmaydi. Telegram successful_payment dan keyin SQLite job ishlaydi. Bir xil merchant_order_id har bir retryda saqlanadi; avval status so'raladi, faqat 404 bo'lsa buyurtma yaratiladi. Yetkazish tasdiqlansa mijozga xabar (voucher bo'lsa maxfiy kod) yuboriladi.
+- Yetkazish noaniq yoki muvaffaqiyatsiz bo'lsa avtomatik refund qilinmaydi; administrator YuPay va Telegram hisoblarini tekshirishi kerak. Manual /done va /refund avtomatik buyurtmalarda bloklangan. Hozircha to'liq refund yarashuvi qo'lda; xizmatni ishlatishdan avval jonli sinov zarur. Bir xil bazaga faqat bitta bot nusxasini ulang.
+- Mijozlarga o'yin ID va boshqa target identifikatori buyurtma uchun ta'minotchiga uzatilishini bildiring. Voucher kodi yoki API kalitini logga yozmang. Mijozlarga Telegram Stars siyosatiga muvofiq shartlarni taqdim eting.

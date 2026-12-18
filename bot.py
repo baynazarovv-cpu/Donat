@@ -3,6 +3,8 @@ import os, json, sqlite3, logging, time, urllib.request, urllib.error
 from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
+import fulfillment
+import threading
 
 ROOT = Path(__file__).resolve().parent
 DB = os.getenv("DB_PATH", str(ROOT / "donat.sqlite3"))
@@ -20,7 +22,7 @@ PRODUCTS = [
  ("Telegram Premium","3 oy",190000), ("Telegram Premium","6 oy",250000), ("Telegram Premium","12 oy",430000),
  ("Steam","5 USD",68000), ("Steam","10 USD",132000), ("Steam","20 USD",260000),
 ]
-STATUS = {"pending":"Tasdiqlash kutilmoqda","confirmed":"To’lov kutilmoqda","checkout":"To’lov jarayonda","paid":"To’langan","done":"Bajarilgan","cancelled":"Bekor qilingan","refunded":"Qaytarilgan"}
+STATUS = {"pending":"Tasdiqlash kutilmoqda","confirmed":"To’lov kutilmoqda","checkout":"To’lov jarayonda","paid":"To’langan","done":"Bajarilgan","cancelled":"Bekor qilingan","refunded":"Qaytarilgan","fulfilling":"Avtomatik yetkazilmoqda","delivery_failed":"Yetkazishda muammo"}
 log = logging.getLogger("donat")
 
 def connect():
@@ -33,6 +35,7 @@ def init():
         c.executescript("""
         CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, game TEXT, label TEXT, price INTEGER NOT NULL CHECK(price>=0), UNIQUE(game,label));
         CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, items TEXT NOT NULL, total INTEGER NOT NULL, status TEXT NOT NULL, created TEXT NOT NULL, charge_id TEXT UNIQUE, paid_at TEXT, source TEXT UNIQUE);
+        CREATE TABLE IF NOT EXISTS delivery_jobs(order_id INTEGER PRIMARY KEY, plan TEXT NOT NULL, nickname TEXT, last_try INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS report_delivery(day TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS help_limit(user_id INTEGER PRIMARY KEY, last_at INTEGER NOT NULL);
         """)
@@ -51,6 +54,7 @@ def catalog():
 def create_order(user_id, data, source):
     if not isinstance(data, dict) or not isinstance(data.get("items"), list) or not 1 <= len(data["items"]) <= 15:
         raise ValueError("1–15 ta mahsulot tanlang.")
+    if fulfillment.ENABLED and len(data["items"])!=1: raise ValueError("Avtomatik yetkazish uchun har safar bitta mahsulot tanlang.")
     with connect() as c:
         existing = c.execute("SELECT * FROM orders WHERE source=?", (source,)).fetchone()
         if existing:
@@ -72,8 +76,33 @@ def create_order(user_id, data, source):
             if price <= 0: raise ValueError("Mahsulot narxi hali sozlanmagan.")
             items.append({"g":g,"l":l,"id":target.strip(),"p":price})
             total += price
+        plan,nickname=(fulfillment.prepare(items[0]) if fulfillment.ENABLED else (None,None))
         cur = c.execute("INSERT INTO orders(user_id,items,total,status,created,source) VALUES(?,?,?,?,?,?)", (user_id,json.dumps(items,ensure_ascii=False),total,"pending",now(),source))
+        if plan: c.execute("INSERT INTO delivery_jobs(order_id,plan,nickname) VALUES(?,?,?)",(cur.lastrowid,json.dumps(plan),nickname))
         return c.execute("SELECT * FROM orders WHERE id=?", (cur.lastrowid,)).fetchone(), True
+
+def delivery_job(oid):
+    with connect() as c: return c.execute("SELECT * FROM delivery_jobs WHERE order_id=?",(oid,)).fetchone()
+
+def process_delivery():
+    if not fulfillment.ENABLED: return
+    with connect() as c:
+        jobs=c.execute("SELECT j.*,o.user_id,o.status FROM delivery_jobs j JOIN orders o ON o.id=j.order_id WHERE o.status IN ('paid','fulfilling') AND j.last_try<=? ORDER BY j.last_try LIMIT 1",(int(time.time())-30,)).fetchall()
+    for job in jobs:
+        oid=job["order_id"]
+        if job["status"]=="paid" and not transition(oid,"paid","fulfilling"): continue
+        with connect() as c: c.execute("UPDATE delivery_jobs SET last_try=? WHERE order_id=?",(int(time.time()),oid))
+        try:
+            state,code=fulfillment.advance(json.loads(job["plan"]))
+        except Exception as exc:
+            log.warning("Yetkazish tekshiruvi #%s: %s",oid,type(exc).__name__)
+            continue
+        if state=="done":
+            send(job["user_id"],f"#{oid} Buyurtma yetkazildi."+("\nSizning kodingiz: "+code if code else ""))
+            if transition(oid,"fulfilling","done"): send(ADMIN,f"#{oid} avtomatik yetkazildi.")
+        elif state=="failed" and transition(oid,"fulfilling","delivery_failed"):
+            send(ADMIN,f"#{oid} ta’minotchida muvaffaqiyatsiz. Ta’minotchi kabinetida tekshiring; takroran sotib olmang.")
+            send(job["user_id"],f"#{oid} yetkazishda muammo. Administrator tekshirmoqda. /paysupport {oid}")
 
 def get_order(oid):
     with connect() as c:
@@ -166,8 +195,12 @@ def handle(m):
             raw=m["web_app_data"]["data"]
             if len(raw.encode())>4096: raise ValueError("Savat juda katta.")
             o,new=create_order(uid,json.loads(raw),f"{uid}:{m['message_id']}")
-        except (ValueError,KeyError,TypeError): send(uid,"Buyurtma qabul qilinmadi. Savatni tekshiring."); return
-        send(uid,details(o)+f"\nJoriy narxni tasdiqlash: /confirm {o['id']}\nBekor qilish: /cancel {o['id']}")
+        except json.JSONDecodeError: send(uid,"Savat ma’lumoti noto’g’ri."); return
+        except ValueError as exc: send(uid,"Buyurtma qabul qilinmadi: "+str(exc)[:180]); return
+        except (KeyError,TypeError): send(uid,"Buyurtma qabul qilinmadi. Savatni tekshiring."); return
+        job=delivery_job(o["id"])
+        name=("\nTekshirilgan akkaunt: "+str(job["nickname"])[:100]) if job and job["nickname"] else ""
+        send(uid,details(o)+name+f"\nJoriy narxni tasdiqlash: /confirm {o['id']}\nBekor qilish: /cancel {o['id']}")
         if new: send(ADMIN,"Yangi buyurtma:\n"+details(o))
         return
     if "successful_payment" in m:
@@ -177,8 +210,8 @@ def handle(m):
         with connect() as c:
             changed=c.execute("UPDATE orders SET status='paid',paid_at=?,charge_id=? WHERE id=? AND user_id=? AND status='checkout' AND total=? AND ?='XTR' AND charge_id IS NULL",(now(),payment["telegram_payment_charge_id"],oid,uid,payment["total_amount"],payment["currency"])).rowcount
         if changed:
-            send(uid,summary(get_order(oid))+"\nTo’lov qabul qilindi. Yetkazish administrator tomonidan bajariladi.")
-            send(ADMIN,"To’langan buyurtma:\n"+details(get_order(oid))+f"\nYetkazilgandan keyin /done {oid}")
+            send(uid,summary(get_order(oid))+"\nTo’lov qabul qilindi. "+("Avtomatik yetkazish navbatga qo’yildi." if delivery_job(oid) else "Yetkazish administrator tomonidan bajariladi."))
+            send(ADMIN,"To’langan buyurtma:\n"+details(get_order(oid))+("\nAvtomatik yetkazish navbatda." if delivery_job(oid) else f"\nYetkazilgandan keyin /done {oid}"))
         else:
             o=get_order(oid)
             if not o or o["charge_id"]!=payment["telegram_payment_charge_id"]: send(ADMIN,f"To’lov nomuvofiqligi #{oid}: qo’lda tekshiring.")
@@ -192,9 +225,11 @@ def handle(m):
         o=get_order(oid)
         if not o or o["user_id"]!=uid or o["status"] not in ("pending","confirmed"):
             send(uid,"Buyurtma topilmadi yoki holati mos emas."); return
+        if fulfillment.ENABLED != bool(delivery_job(oid)):
+            send(uid,"Yetkazish rejimi o’zgargan. Administratorga murojaat qiling."); return
         if o["status"]=="pending" and not transition(oid,"pending","confirmed",uid):
             send(uid,"Buyurtma holati o’zgardi."); return
-        tg("sendInvoice",chat_id=uid,title=f"DonatShop24 #{oid}",description="Raqamli mahsulot buyurtmasi; yetkazish qo’lda bajariladi",payload=f"donat:{oid}",currency="XTR",provider_token="",prices=[{"label":"Buyurtma","amount":o["total"]}])
+        tg("sendInvoice",chat_id=uid,title=f"DonatShop24 #{oid}",description="Raqamli mahsulot buyurtmasi; "+("avtomatik yetkazish" if delivery_job(oid) else "qo’lda yetkazish"),payload=f"donat:{oid}",currency="XTR",provider_token="",prices=[{"label":"Buyurtma","amount":o["total"]}])
     elif cmd=="/cancel" and len(args)==2 and args[1].isdigit():
         oid=int(args[1])
         if transition(oid,"pending","cancelled",uid): send(uid,"Bekor qilindi.")
@@ -204,18 +239,19 @@ def handle(m):
         if q: send(ADMIN,f"Yordam so’rovi | ID {uid}\n{q[:1500]}"); send(uid,"Savolingiz administratorga yuborildi.")
         else: send(uid,"/help Savolingiz shaklida yozing. To’lov muammosi bo’lsa /paysupport va buyurtma raqamini yozing.")
     elif uid==ADMIN and cmd=="/admin":
-        send(uid,"Admin: /all, /report day, /report month, /done ID, /refund ID, /price MAHSULOT_ID YANGI_NARX, /reply USER_ID matn. To’lov Telegram tomonidan tasdiqlanadi; yetkazish qo’lda.")
+        send(uid,"Admin: /all, /report day, /report month, /done ID, /refund ID, /price MAHSULOT_ID YANGI_NARX, /reply USER_ID matn. To’lov Telegram tomonidan tasdiqlanadi. Yetkazish rejimi server sozlamasiga bog’liq.")
     elif uid==ADMIN and cmd=="/all": send(uid,list_orders())
     elif uid==ADMIN and cmd=="/report": send(uid,report(now()[:7] if len(args)>1 and args[1]=="month" else now()[:10]))
     elif uid==ADMIN and cmd=="/done" and len(args)==2 and args[1].isdigit():
         oid=int(args[1])
+        if delivery_job(oid): send(uid,"Avtomatik buyurtmani qo’lda bajarilgan deb belgilab bo’lmaydi."); return
         if transition(oid,"paid","done"):
             o=get_order(oid); send(o["user_id"],summary(o)); send(uid,"Bajarildi: "+summary(o))
         else: send(uid,"Holat mos emas yoki buyurtma topilmadi.")
     elif uid==ADMIN and cmd=="/refund" and len(args)==2 and args[1].isdigit():
         oid=int(args[1]); o=get_order(oid)
-        if not o or o["status"]!="paid" or not o["charge_id"]:
-            send(uid,"Faqat to’langan, yetkazilmagan buyurtma qaytariladi."); return
+        if not o or o["status"]!="paid" or not o["charge_id"] or delivery_job(oid):
+            send(uid,"Faqat to’langan, qo’lda yetkaziladigan buyurtma qaytariladi. Avtomatik buyurtma qo’lda yarashtiriladi."); return
         if tg("refundStarPayment",user_id=o["user_id"],telegram_payment_charge_id=o["charge_id"]):
             transition(oid,"paid","refunded")
             send(o["user_id"],f"#{oid} to’lovi qaytarildi."); send(uid,"To’lov qaytarildi.")
@@ -233,7 +269,7 @@ def checkout(q):
     try:
         if q["invoice_payload"].startswith("donat:"): oid=int(q["invoice_payload"][6:])
         o=get_order(oid)
-        ok=bool(o and o["user_id"]==q["from"]["id"] and o["status"]=="confirmed" and q["currency"]=="XTR" and q["total_amount"]==o["total"])
+        ok=bool(o and o["user_id"]==q["from"]["id"] and o["status"]=="confirmed" and q["currency"]=="XTR" and q["total_amount"]==o["total"] and fulfillment.ENABLED==bool(delivery_job(oid)))
     except (KeyError,ValueError,TypeError): ok=False
     if ok: ok=transition(oid,"confirmed","checkout",q["from"]["id"])
     kwargs={"pre_checkout_query_id":q["id"],"ok":ok}
@@ -241,12 +277,19 @@ def checkout(q):
     tg("answerPreCheckoutQuery",**kwargs)
 
 def main():
+    if fulfillment.ENABLED and not (fulfillment.KEY and fulfillment.MAX_COST): raise SystemExit("YuPay maxfiy kaliti va xarajat limiti talab qilinadi.")
     if not TOKEN or not ADMIN: raise SystemExit("BOT_TOKEN va ADMIN_ID sozlanishi kerak.")
     if APP_URL and not APP_URL.startswith("https://"): raise SystemExit("MINI_APP_URL HTTPS bo’lishi kerak.")
     logging.basicConfig(level=logging.INFO)
     init()
     info=tg("getMe")
     log.info("Bot ishga tushdi: @%s",info.get("username"))
+    def delivery_loop():
+        while True:
+            try: process_delivery()
+            except Exception as exc: log.warning("Yetkazish xatosi: %s",type(exc).__name__)
+            time.sleep(3)
+    if fulfillment.ENABLED: threading.Thread(target=delivery_loop,daemon=True).start()
     offset=None
     while True:
         try:

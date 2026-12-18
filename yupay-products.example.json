@@ -1,0 +1,10 @@
+{
+  "Free Fire|100 almaz": {
+    "sku_id": "00000000-0000-0000-0000-000000000000",
+    "kind": "fixed",
+    "expected_price": "0.00",
+    "fields": ["player_id"],
+    "brand": "replace-with-catalog-brand-slug",
+    "player_field": "player_id"
+  }
+}
