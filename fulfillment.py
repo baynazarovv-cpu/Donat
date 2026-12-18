@@ -20,7 +20,7 @@ def call(path, payload=None):
 def prepare(item):
     """Build immutable order payload from an owner-reviewed private mapping."""
     try:
-        entries=json.loads(Path(MAP_PATH).read_text())
+        entries=json.loads(os.getenv("YUPAY_PRODUCTS_JSON") or Path(MAP_PATH).read_text())
         entry=entries[item["g"]+"|"+item["l"]]
         sku=str(uuid.UUID(entry["sku_id"]))
         price=Decimal(str(entry["expected_price"]))
