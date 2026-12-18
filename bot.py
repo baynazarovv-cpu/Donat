@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import fulfillment
-import threading
+import threading, hashlib
 
 ROOT = Path(__file__).resolve().parent
 DB = os.getenv("DB_PATH", str(ROOT / "donat.sqlite3"))
@@ -33,6 +33,7 @@ def connect():
 def init():
     with connect() as c:
         c.executescript("""
+        CREATE TABLE IF NOT EXISTS supplier_drafts(digest TEXT PRIMARY KEY,mapping TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, game TEXT, label TEXT, price INTEGER NOT NULL CHECK(price>=0), UNIQUE(game,label));
         CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, items TEXT NOT NULL, total INTEGER NOT NULL, status TEXT NOT NULL, created TEXT NOT NULL, charge_id TEXT UNIQUE, paid_at TEXT, source TEXT UNIQUE);
         CREATE TABLE IF NOT EXISTS delivery_jobs(order_id INTEGER PRIMARY KEY, plan TEXT NOT NULL, nickname TEXT, last_try INTEGER NOT NULL DEFAULT 0);
@@ -50,6 +51,14 @@ def money(n):
 def catalog():
     with connect() as c:
         return c.execute("SELECT * FROM products ORDER BY id").fetchall()
+
+def approved_snapshot(db):
+    digest=os.getenv("YUPAY_APPROVED_SNAPSHOT","")
+    if not digest: return None
+    row=db.execute("SELECT mapping FROM supplier_drafts WHERE digest=?",(digest,)).fetchone()
+    if not row or hashlib.sha256(row[0].encode()).hexdigest()!=digest:
+        raise ValueError("Tasdiqlangan katalog topilmadi.")
+    return json.loads(row[0])
 
 def create_order(user_id, data, source):
     if not isinstance(data, dict) or not isinstance(data.get("items"), list) or not 1 <= len(data["items"]) <= 15:
@@ -76,7 +85,7 @@ def create_order(user_id, data, source):
             if price <= 0: raise ValueError("Mahsulot narxi hali sozlanmagan.")
             items.append({"g":g,"l":l,"id":target.strip(),"p":price})
             total += price
-        plan,nickname=(fulfillment.prepare(items[0]) if fulfillment.ENABLED else (None,None))
+        plan,nickname=(fulfillment.prepare(items[0],approved_snapshot(c)) if fulfillment.ENABLED else (None,None))
         cur = c.execute("INSERT INTO orders(user_id,items,total,status,created,source) VALUES(?,?,?,?,?,?)", (user_id,json.dumps(items,ensure_ascii=False),total,"pending",now(),source))
         if plan: c.execute("INSERT INTO delivery_jobs(order_id,plan,nickname) VALUES(?,?,?)",(cur.lastrowid,json.dumps(plan),nickname))
         return c.execute("SELECT * FROM orders WHERE id=?", (cur.lastrowid,)).fetchone(), True
@@ -260,6 +269,8 @@ def handle(m):
             send(uid,"Buyurtma topilmadi yoki holati mos emas."); return
         if fulfillment.ENABLED != bool(delivery_job(oid)):
             send(uid,"Yetkazish rejimi o’zgargan. Administratorga murojaat qiling."); return
+        if not ready_for_payment(o):
+            send(uid,"Narx yoki yetkazish imkoniyati o‘zgardi. To‘lov ochilmadi. /help"); return
         if o["status"]=="pending" and not transition(oid,"pending","confirmed",uid):
             send(uid,"Buyurtma holati o’zgardi."); return
         tg("sendInvoice",chat_id=uid,title=f"DonatShop24 #{oid}",description="Raqamli mahsulot buyurtmasi; "+("avtomatik yetkazish" if delivery_job(oid) else "qo’lda yetkazish"),payload=f"donat:{oid}",currency="XTR",provider_token="",prices=[{"label":"Buyurtma","amount":o["total"]}])
@@ -284,17 +295,26 @@ def handle(m):
             if cmd=="/match":
                 rows=catalog()
                 options=fulfillment.candidates(fulfillment.read_supplier("/catalog"),rows)
+                draft={}
                 lines=["YuPay • dastlabki moslik (USD). Xarid va narxlar o‘zgarmadi."]
                 with connect() as db:
                     db.execute("CREATE TABLE IF NOT EXISTS supplier_review(product_id INTEGER PRIMARY KEY, options TEXT, updated TEXT)")
                     for p in rows:
                         choices=options[p["id"]]
+                        entry=fulfillment.draft_entry(p["game"],choices)
+                        if entry: draft[p["game"]+"|"+p["label"]]=entry
                         db.execute("INSERT OR REPLACE INTO supplier_review VALUES(?,?,?)",(p["id"],json.dumps(choices),now()))
                         title=f"{p['id']}. {p['game']} {p['label']}"
                         if not choices: lines.append(title+" — moslik topilmadi"); continue
                         for option in choices[:3]:
                             lines.append(title+" — $"+option["expected_price"]+" "+option["product"][:50]+" "+option["name"][:50]+" ("+", ".join(option["fields"])+")")
                         if len(choices)>3: lines.append(f"Yana {len(choices)-3} variant")
+                    if draft:
+                        mapping=json.dumps(draft,sort_keys=True)
+                        digest=hashlib.sha256(mapping.encode()).hexdigest()
+                        db.execute("INSERT OR IGNORE INTO supplier_drafts VALUES(?,?)",(digest,mapping))
+                        lines.append(f"Yopiq qoralama: {len(draft)}/{len(rows)}. Tasdiqlash uchun ID: {digest}")
+                        lines.append("Telegram mahsulotlarida username egasini alohida tekshiring.")
                 message=""
                 for line in lines:
                     if len(message)+len(line)>3200:
@@ -344,6 +364,18 @@ def handle(m):
         send(int(args[1]),"Administrator: "+text.split(maxsplit=2)[2]); send(uid,"Yuborildi.")
     elif text: send(uid,faq(uid,text))
 
+def ready_for_payment(o):
+    with connect() as db:
+        for item in json.loads(o["items"]):
+            current=db.execute("SELECT price FROM products WHERE game=? AND label=?",(item["g"],item["l"])).fetchone()
+            if not current or current["price"]<=0 or current["price"]!=item["p"]: return False
+        if not fulfillment.ENABLED: return not delivery_job(o["id"])
+        job=delivery_job(o["id"])
+        if not job: return False
+        pending=db.execute("SELECT plan FROM delivery_jobs JOIN orders ON orders.id=delivery_jobs.order_id WHERE orders.status IN ('checkout','paid','fulfilling')").fetchall()
+    reserved=sum(fulfillment.Decimal(json.loads(row["plan"])["expected_price"])*fulfillment.Decimal("1.02") for row in pending)
+    return fulfillment.funds_available(json.loads(job["plan"]),reserved)
+
 def checkout(q):
     oid=None
     try:
@@ -351,9 +383,10 @@ def checkout(q):
         o=get_order(oid)
         ok=bool(o and o["user_id"]==q["from"]["id"] and o["status"]=="confirmed" and q["currency"]=="XTR" and q["total_amount"]==o["total"] and fulfillment.ENABLED==bool(delivery_job(oid)))
     except (KeyError,ValueError,TypeError): ok=False
+    if ok: ok=ready_for_payment(o)
     if ok: ok=transition(oid,"confirmed","checkout",q["from"]["id"])
     kwargs={"pre_checkout_query_id":q["id"],"ok":ok}
-    if not ok: kwargs["error_message"]="Buyurtma holati yoki narxi o’zgargan."
+    if not ok: kwargs["error_message"]="Buyurtma holati, narxi yoki yetkazish imkoniyati o‘zgardi."
     tg("answerPreCheckoutQuery",**kwargs)
 
 def main():

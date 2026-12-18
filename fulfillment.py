@@ -14,21 +14,21 @@ def call(path, payload=None):
         raise RuntimeError("YuPay disabled")
     body=None if payload is None else json.dumps(payload).encode()
     req=urllib.request.Request(BASE+path,body,{"Authorization":"Bearer "+KEY,"Content-Type":"application/json"})
-    with urllib.request.urlopen(req,timeout=12) as r:
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as r:
         return json.load(r)
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
-def read_supplier(path):
+def read_supplier(path,timeout=12):
     """Only two read-only endpoints, even with purchases disabled."""
     if path not in ("/me", "/catalog"):
         raise ValueError("Read-only endpoint required")
     if not KEY:
         raise RuntimeError("YuPay key missing")
     req=urllib.request.Request(BASE+path, headers={"Authorization":"Bearer "+KEY,"Accept":"application/json"}, method="GET")
-    with urllib.request.build_opener(NoRedirect()).open(req, timeout=12) as r:
+    with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as r:
         return json.load(r)
 
 def supplier_error(exc):
@@ -80,10 +80,10 @@ def supplier_lines(data, query=""):
     return lines or ["Mos mahsulot topilmadi."]
 
 
-def prepare(item):
+def prepare(item, approved=None):
     """Build immutable order payload from an owner-reviewed private mapping."""
     try:
-        entries=json.loads(os.getenv("YUPAY_PRODUCTS_JSON") or Path(MAP_PATH).read_text())
+        entries=approved if approved is not None else json.loads(os.getenv("YUPAY_PRODUCTS_JSON") or Path(MAP_PATH).read_text())
         entry=entries[item["g"]+"|"+item["l"]]
         sku=str(uuid.UUID(entry["sku_id"]))
         price=Decimal(str(entry["expected_price"]))
@@ -130,6 +130,7 @@ def advance(plan):
         result=call("/orders/"+merchant)
     except urllib.error.HTTPError as exc:
         if exc.code!=404: raise
+        if not funds_available(plan): return "failed",None
         result=call("/orders",plan)
         # The POST response does not contain the private delivery artifact.
         result=call("/orders/"+merchant)
@@ -184,7 +185,8 @@ def candidates(data, products):
                                     if not re.fullmatch(n+r"\s*uc",name): continue
                                 elif game in ("Free Fire","Mobile Legends"):
                                     if n.isdigit():
-                                        if not re.fullmatch(n+r"\s*(diamonds?|алмаз\w*)",name): continue
+                                        match=re.fullmatch(n+r"\s*(?:diamonds?|алмаз\w*)(?:\s*\((\d+)\s*\+\s*(\d+)\))?",name)
+                                        if not match or (match[1] and int(match[1])+int(match[2])!=int(n)): continue
                                     elif name not in ("weekly membership","weekly diamond pass","weekly pass"): continue
                                 else: continue
                             else: continue
@@ -193,6 +195,39 @@ def candidates(data, products):
                             sku_id=str(uuid.UUID(sku["sku_id"]))
                         except (ValueError,TypeError,KeyError,InvalidOperation): continue
                         fields=[f["key"] for f in prod.get("required_fields",[]) if f.get("required",True)]
+                        if not fields or any(k in title for k in ("exclusive","special topup","free fire max")): continue
+                        if game=="Free Fire" and prod.get("slug")!="garena-free-fire-topup": continue
                         options[p["id"]].append(dict(sku_id=sku_id,expected_price=str(cost),kind=kind,fields=fields,
                             supplier_brand=b.get("slug",""),product=prod.get("slug",""),name=sku["name"],**extra))
     return options
+
+def funds_available(plan, reserved=Decimal(0)):
+    """Fail closed when the account, per-order cap or funds cannot be verified."""
+    try:
+        ceiling=Decimal(plan["expected_price"])*Decimal("1.02")
+        limit=Decimal(MAX_COST)
+        if not ENABLED or not limit.is_finite() or not ceiling.is_finite() or not 0<ceiling<=limit:
+            return False
+        profile=read_supplier("/me",timeout=3)
+        balance=Decimal(profile["balance_usd"])
+        return profile["status"]=="active" and balance.is_finite() and balance>=ceiling+reserved
+    except Exception:
+        return False
+
+def draft_entry(game, choices):
+    if len(choices)!=1: return None
+    row=choices[0]
+    fields={"PUBG Mobile":["player_id"],"Mobile Legends":["player_id","server"],
+            "Free Fire":["player_id"],"Steam":["steam_login"],
+            "Telegram Stars":["username"],"Telegram Premium":["username"]}[game]
+    if sorted(row["fields"])!=sorted(fields): return None
+    result={k:row[k] for k in ("sku_id","expected_price","kind","quantity","amount_usd") if k in row}
+    result["fields"]=fields
+    if game.startswith("Telegram"):
+        # This exception only becomes effective for an explicitly approved snapshot.
+        result["allow_without_validation"]=True
+    else:
+        if not row["supplier_brand"]: return None
+        result.update(brand=row["supplier_brand"],player_field=fields[0])
+        if len(fields)==2: result["server_field"]=fields[1]
+    return result

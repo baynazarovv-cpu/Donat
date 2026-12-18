@@ -27,7 +27,7 @@ class DeliveryTest(unittest.TestCase):
     def test_new_order_and_delivery(self):
         plan={"merchant_order_id":"donat-test","sku_id":SKU}
         response={**plan,"status":"delivered","delivery":{"artifact_kind":"voucher_code","artifact":{"code":"ABC"}}}
-        with patch.object(f,"call",side_effect=[urllib.error.HTTPError("url",404,"",{},None),{},response]) as api:
+        with patch.object(f,"funds_available",return_value=True),patch.object(f,"call",side_effect=[urllib.error.HTTPError("url",404,"",{},None),{},response]) as api:
             self.assertEqual(f.advance(plan),("done","ABC"))
             self.assertEqual(api.call_args_list[1].args,("/orders",plan))
     def test_not_delivered_without_artifact(self):
