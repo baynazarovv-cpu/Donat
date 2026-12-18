@@ -131,6 +131,35 @@ def tg(method, **data):
         raise RuntimeError("Telegram API xatosi")
     return result["result"]
 
+PUBLIC_COMMANDS=[
+    ("start","Do‘konni ochish"),
+    ("catalog","Mahsulotlar va narxlar"),
+    ("orders","Mening buyurtmalarim"),
+    ("help","Yordam"),
+    ("paysupport","To‘lov bo‘yicha yordam"),
+]
+ADMIN_COMMANDS=[
+    ("admin","Admin boshqaruvi"),
+    ("all","Barcha buyurtmalar"),
+    ("report","Savdo hisoboti"),
+    ("supplier","YuPay holati va balansi"),
+    ("supplier_catalog","YuPay ulgurji katalogi"),
+    ("price","Narx sozlash: ID va Stars"),
+    ("done","Yetkazilgan buyurtmani belgilash"),
+    ("refund","To‘lovni qaytarish: ID"),
+    ("reply","Mijozga javob: ID va matn"),
+]
+
+def register_commands():
+    # Scope the administration list to the configured owner's private chat.
+    for scope,commands in (({"type":"all_private_chats"},PUBLIC_COMMANDS),
+                           ({"type":"chat","chat_id":ADMIN},ADMIN_COMMANDS+PUBLIC_COMMANDS)):
+        try:
+            tg("setMyCommands",scope=scope,commands=[{"command":name,"description":desc} for name,desc in commands])
+            log.info("Telegram buyruqlari sozlandi (%s)",scope["type"])
+        except Exception as exc:
+            log.warning("Buyruqlar menyusini sozlash xatosi (%s): %s",scope["type"],type(exc).__name__)
+
 def send(chat, text, **extra):
     return tg("sendMessage",chat_id=chat,text=text[:4000],**extra)
 
@@ -138,7 +167,10 @@ def shop(chat):
     if not APP_URL:
         send(chat,"Do’kon havolasi hali sozlanmagan. /catalog orqali mahsulotlarni ko’ring.")
         return
-    send(chat,"DonatShop24’ga xush kelibsiz! Do’konni quyidagi tugmadan oching. /orders — buyurtmalar, /catalog — joriy narxlar.",reply_markup={"keyboard":[[{"text":"🛒 Do’kon","web_app":{"url":APP_URL}}]],"resize_keyboard":True})
+    keyboard=[[{"text":"🛒 Do’kon","web_app":{"url":APP_URL}}],
+              [{"text":"/catalog"},{"text":"/orders"},{"text":"/help"}]]
+    if chat==ADMIN: keyboard.append([{"text":"/admin"}])
+    send(chat,"DonatShop24’ga xush kelibsiz! Do’kon, buyurtmalar va yordam quyidagi menyuda.",reply_markup={"keyboard":keyboard,"resize_keyboard":True})
 
 def summary(o):
     return f"#{o['id']} | {money(o['total'])} | {STATUS[o['status']]}"
@@ -239,7 +271,7 @@ def handle(m):
         if q: send(ADMIN,f"Yordam so’rovi | ID {uid}\n{q[:1500]}"); send(uid,"Savolingiz administratorga yuborildi.")
         else: send(uid,"/help Savolingiz shaklida yozing. To’lov muammosi bo’lsa /paysupport va buyurtma raqamini yozing.")
     elif uid==ADMIN and cmd=="/admin":
-        send(uid,"Admin: /supplier, /supplier_catalog [nom], /all, /report day, /report month, /done ID, /refund ID, /price MAHSULOT_ID YANGI_NARX, /reply USER_ID matn. To’lov Telegram tomonidan tasdiqlanadi. Yetkazish rejimi server sozlamasiga bog’liq.")
+        send(uid,"ADMIN BOSHQARUVI\n\nBuyurtmalar\n/all — barcha buyurtmalar\n/done ID — qo‘lda yakunlash\n/refund ID — to‘lovni qaytarish\n\nMoliyaviy hisobot\n/report day — bugun\n/report month — oy bo‘yicha\n/price ID NARX — Stars narxini sozlash\n\nYuPay\n/supplier — holat va balans\n/supplier_catalog NOM — ulgurji narxlar\n\nMijozlar\n/reply USER_ID matn — javob yuborish\n\nXaridor menyusi: /start")
     elif cmd in ("/supplier","/supplier_catalog"):
         if uid!=ADMIN or m.get("chat",{}).get("type")!="private":
             return
@@ -311,6 +343,7 @@ def main():
     init()
     info=tg("getMe")
     log.info("Bot ishga tushdi: @%s",info.get("username"))
+    register_commands()
     def delivery_loop():
         while True:
             try: process_delivery()

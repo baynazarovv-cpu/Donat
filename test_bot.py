@@ -55,4 +55,19 @@ class ShopTest(unittest.TestCase):
             bot.handle({"from":{"id":10},"chat":{"type":"private"},"text":"/supplier"})
             api.assert_called_once_with("/me")
             self.assertIn("$0.00",send.call_args.args[1])
+    def test_commands_are_scoped(self):
+        with patch.object(bot,"ADMIN",10),patch.object(bot,"tg") as api:
+            bot.register_commands()
+            calls=[c.kwargs for c in api.call_args_list]
+            self.assertEqual(len(calls),2)
+            self.assertEqual(calls[0]["scope"],{"type":"all_private_chats"})
+            self.assertNotIn("admin",[c["command"] for c in calls[0]["commands"]])
+            self.assertEqual(calls[1]["scope"],{"type":"chat","chat_id":10})
+            self.assertIn("admin",[c["command"] for c in calls[1]["commands"]])
+    def test_private_admin_keyboard(self):
+        with patch.object(bot,"ADMIN",10),patch.object(bot,"APP_URL","https://example.test"),patch.object(bot,"send") as send:
+            bot.shop(11)
+            self.assertNotIn("/admin",[b["text"] for row in send.call_args.kwargs["reply_markup"]["keyboard"] for b in row])
+            bot.shop(10)
+            self.assertIn("/admin",[b["text"] for row in send.call_args.kwargs["reply_markup"]["keyboard"] for b in row])
 if __name__=="__main__": unittest.main()
