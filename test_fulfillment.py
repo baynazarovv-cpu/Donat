@@ -1,4 +1,4 @@
-import json, tempfile, unittest, urllib.error
+import json, tempfile, unittest, urllib.error, io
 from pathlib import Path
 from unittest.mock import patch
 import fulfillment as f
@@ -47,4 +47,13 @@ class DeliveryTest(unittest.TestCase):
         data={"brands":[{"name":"Telegram","products":[{"name":"Stars","skus":[{"name":"Stars","kind":"unit","unit_price_usd":"0.012345","min_qty":50,"max_qty":1000}]}]}]}
         self.assertIn("0.012345",f.supplier_lines(data,"stars")[0])
         self.assertEqual(f.supplier_lines(data,"Free Fire"),["Mos mahsulot topilmadi."])
+    def test_supplier_error_redacted(self):
+        err=urllib.error.HTTPError("https://example.test",403,"Forbidden",{},io.BytesIO(b'{"code":"ip_not_allowed","detail":"secret"}'))
+        message=f.supplier_error(err)
+        self.assertIn("ip_not_allowed",message)
+        self.assertNotIn("secret",message)
+        err=urllib.error.HTTPError("https://example.test",403,"Forbidden",{"CF-Ray":"x"},io.BytesIO(b'<html>secret</html>'))
+        self.assertIn("Cloudflare",f.supplier_error(err))
+        err=urllib.error.HTTPError("https://example.test",403,"Forbidden",{},io.BytesIO(b'{"code":"secret"}'))
+        self.assertNotIn("secret",f.supplier_error(err))
 if __name__=="__main__":unittest.main()

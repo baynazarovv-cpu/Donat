@@ -245,6 +245,8 @@ def handle(m):
             return
         if not fulfillment.KEY:
             send(uid,"YuPay API kaliti sozlanmagan."); return
+        if not fulfillment.KEY.startswith("ypk_") or any(c.isspace() for c in fulfillment.KEY):
+            send(uid,"YuPay API kalit formati noto‘g‘ri: faqat kalitning o‘zini kiriting."); return
         try:
             if cmd=="/supplier":
                 profile=fulfillment.read_supplier("/me")
@@ -262,7 +264,7 @@ def handle(m):
                     message+=line+"\n"
                 if message: send(uid,message)
         except urllib.error.HTTPError as exc:
-            send(uid,f"YuPay o‘qish xatosi: HTTP {exc.code}.")
+            send(uid,f"YuPay o‘qish xatosi: HTTP {exc.code}. {fulfillment.supplier_error(exc)}.")
         except Exception:
             send(uid,"YuPay javobini o‘qib bo‘lmadi. Keyinroq qayta urinib ko‘ring.")
     elif uid==ADMIN and cmd=="/all": send(uid,list_orders())

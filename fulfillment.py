@@ -31,6 +31,25 @@ def read_supplier(path):
     with urllib.request.build_opener(NoRedirect()).open(req, timeout=12) as r:
         return json.load(r)
 
+def supplier_error(exc):
+    """Identify documented failures without returning response bodies or credentials."""
+    known={
+        "ip_not_allowed":"IP manziliga ruxsat berilmagan",
+        "merchant_frozen":"YuPay hisobida cheklov bor",
+        "invalid_credentials":"API kalit yaroqsiz yoki bekor qilingan",
+        "missing_credentials":"API kaliti qabul qilinmadi",
+        "stale_timestamp":"Autentifikatsiya muddati xatosi",
+    }
+    try:
+        data=json.loads(exc.read(16384))
+        code=data.get("code") if isinstance(data,dict) else None
+        if isinstance(code,str) and code in known: return known[code]+" ("+code+")"
+        return "YuPay noma’lum JSON xato qaytardi"
+    except (ValueError,TypeError,OSError,AttributeError):
+        if exc.headers and (exc.headers.get("CF-Ray") or "cloudflare" in exc.headers.get("Server","").lower()):
+            return "Cloudflare yoki tarmoq himoyasi so‘rovni rad etdi"
+        return "API xato kodi kelmadi (JSON bo‘lmagan javob)"
+
 def supplier_lines(data, query=""):
     """Render a bounded, searchable wholesale list without changing prices."""
     names=[]
