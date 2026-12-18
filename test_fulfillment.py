@@ -34,4 +34,17 @@ class DeliveryTest(unittest.TestCase):
         plan={"merchant_order_id":"donat-test","sku_id":SKU}
         with patch.object(f,"call",return_value={**plan,"status":"delivered"}):
             self.assertEqual(f.advance(plan),("waiting",None))
+    def test_read_only_enabled_without_purchase(self):
+        with patch.object(f,"KEY","test"),patch.object(f,"ENABLED",False),patch.object(f.urllib.request,"build_opener") as opener:
+            opener.return_value.open.return_value.__enter__.return_value.read.return_value=b'{"status":"active"}'
+            self.assertEqual(f.read_supplier("/me"),{"status":"active"})
+            req=opener.return_value.open.call_args.args[0]
+            self.assertEqual(req.get_method(),"GET")
+            with self.assertRaises(ValueError): f.read_supplier("/orders")
+            with self.assertRaises(RuntimeError): f.call("/orders",{})
+            self.assertEqual(opener.return_value.open.call_count,1)
+    def test_supplier_catalog(self):
+        data={"brands":[{"name":"Telegram","products":[{"name":"Stars","skus":[{"name":"Stars","kind":"unit","unit_price_usd":"0.012345","min_qty":50,"max_qty":1000}]}]}]}
+        self.assertIn("0.012345",f.supplier_lines(data,"stars")[0])
+        self.assertEqual(f.supplier_lines(data,"Free Fire"),["Mos mahsulot topilmadi."])
 if __name__=="__main__":unittest.main()

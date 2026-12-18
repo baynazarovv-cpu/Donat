@@ -47,4 +47,12 @@ class ShopTest(unittest.TestCase):
         self.assertEqual(bot.get_order(oid)["status"],"paid")
         self.assertEqual(bot.get_order(oid)["charge_id"],"charge")
         self.assertIn("25",bot.report(bot.now()[:10]))
+    def test_supplier_admin_only(self):
+        with patch.object(bot,"ADMIN",10),patch.object(bot.fulfillment,"KEY","test"),patch.object(bot.fulfillment,"read_supplier",return_value={"balance_usd":"0.00","status":"active"}) as api,patch.object(bot,"send") as send:
+            bot.handle({"from":{"id":11},"chat":{"type":"private"},"text":"/supplier"})
+            bot.handle({"from":{"id":10},"chat":{"type":"group"},"text":"/supplier"})
+            api.assert_not_called()
+            bot.handle({"from":{"id":10},"chat":{"type":"private"},"text":"/supplier"})
+            api.assert_called_once_with("/me")
+            self.assertIn("$0.00",send.call_args.args[1])
 if __name__=="__main__": unittest.main()

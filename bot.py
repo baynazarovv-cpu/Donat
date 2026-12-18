@@ -239,7 +239,32 @@ def handle(m):
         if q: send(ADMIN,f"Yordam so’rovi | ID {uid}\n{q[:1500]}"); send(uid,"Savolingiz administratorga yuborildi.")
         else: send(uid,"/help Savolingiz shaklida yozing. To’lov muammosi bo’lsa /paysupport va buyurtma raqamini yozing.")
     elif uid==ADMIN and cmd=="/admin":
-        send(uid,"Admin: /all, /report day, /report month, /done ID, /refund ID, /price MAHSULOT_ID YANGI_NARX, /reply USER_ID matn. To’lov Telegram tomonidan tasdiqlanadi. Yetkazish rejimi server sozlamasiga bog’liq.")
+        send(uid,"Admin: /supplier, /supplier_catalog [nom], /all, /report day, /report month, /done ID, /refund ID, /price MAHSULOT_ID YANGI_NARX, /reply USER_ID matn. To’lov Telegram tomonidan tasdiqlanadi. Yetkazish rejimi server sozlamasiga bog’liq.")
+    elif cmd in ("/supplier","/supplier_catalog"):
+        if uid!=ADMIN or m.get("chat",{}).get("type")!="private":
+            return
+        if not fulfillment.KEY:
+            send(uid,"YuPay API kaliti sozlanmagan."); return
+        try:
+            if cmd=="/supplier":
+                profile=fulfillment.read_supplier("/me")
+                balance=fulfillment.Decimal(str(profile["balance_usd"]))
+                if not balance.is_finite(): raise ValueError
+                status={"active":"faol","frozen":"bloklangan"}.get(profile["status"],"noma’lum")
+                send(uid,f"YuPay ulandi. Hisob: {status}. Balans: ${balance:f}.\nAvtomatik xarid: "+("YOQILGAN" if fulfillment.ENABLED else "O‘CHIRILGAN")+"\nUlgurji ro‘yxat: /supplier_catalog")
+            else:
+                query=" ".join(args[1:])[:100]
+                lines=fulfillment.supplier_lines(fulfillment.read_supplier("/catalog"),query)
+                message="YuPay ulgurji katalogi (USD). Xarid qilinmadi.\n"
+                for line in lines:
+                    if len(message)+len(line)>3500:
+                        send(uid,message); message=""
+                    message+=line+"\n"
+                if message: send(uid,message)
+        except urllib.error.HTTPError as exc:
+            send(uid,f"YuPay o‘qish xatosi: HTTP {exc.code}.")
+        except Exception:
+            send(uid,"YuPay javobini o‘qib bo‘lmadi. Keyinroq qayta urinib ko‘ring.")
     elif uid==ADMIN and cmd=="/all": send(uid,list_orders())
     elif uid==ADMIN and cmd=="/report": send(uid,report(now()[:7] if len(args)>1 and args[1]=="month" else now()[:10]))
     elif uid==ADMIN and cmd=="/done" and len(args)==2 and args[1].isdigit():

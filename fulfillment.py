@@ -17,6 +17,50 @@ def call(path, payload=None):
     with urllib.request.urlopen(req,timeout=12) as r:
         return json.load(r)
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def read_supplier(path):
+    """Only two read-only endpoints, even with purchases disabled."""
+    if path not in ("/me", "/catalog"):
+        raise ValueError("Read-only endpoint required")
+    if not KEY:
+        raise RuntimeError("YuPay key missing")
+    req=urllib.request.Request(BASE+path, headers={"Authorization":"Bearer "+KEY,"Accept":"application/json"}, method="GET")
+    with urllib.request.build_opener(NoRedirect()).open(req, timeout=12) as r:
+        return json.load(r)
+
+def supplier_lines(data, query=""):
+    """Render a bounded, searchable wholesale list without changing prices."""
+    names=[]
+    lines=[]
+    for brand in data["brands"]:
+        name=str(brand["name"])[:100]
+        names.append(name)
+        if not query:
+            continue
+        for product in brand["products"]:
+            for sku in product["skus"]:
+                label=" / ".join(dict.fromkeys((name,str(product["name"])[:100],str(sku["name"])[:100])))
+                if query.casefold() not in label.casefold():
+                    continue
+                kind=sku["kind"]
+                try:
+                    value=Decimal(str(sku["price_usd"] if kind=="fixed" else sku["unit_price_usd"]))
+                    if not value.is_finite() or value<=0: continue
+                except (KeyError, InvalidOperation, ValueError): continue
+                suffix=""
+                if kind=="unit": suffix=f" / birlik ({sku.get('min_qty')}–{sku.get('max_qty')})"
+                elif kind=="amount": suffix=f" / balans USD ({sku.get('min_amount_usd')}–{sku.get('max_amount_usd')})"
+                elif kind!="fixed": continue
+                stock=" — mavjud emas" if sku.get("stock")==0 else ""
+                lines.append(f"{label}: ${value:f}{suffix}{stock}"[:450])
+    if not query:
+        return ["YuPay brendlari:"] + sorted(set(names)) + ["Qidirish: /supplier_catalog Free Fire"]
+    return lines or ["Mos mahsulot topilmadi."]
+
+
 def prepare(item):
     """Build immutable order payload from an owner-reviewed private mapping."""
     try:
