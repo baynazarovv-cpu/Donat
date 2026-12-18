@@ -52,4 +52,6 @@ Telegram Stars qoidalari: https://core.telegram.org/bots/payments-stars
 - Mijozlarga o'yin ID va boshqa target identifikatori buyurtma uchun ta'minotchiga uzatilishini bildiring. Voucher kodi yoki API kalitini logga yozmang. Mijozlarga Telegram Stars siyosatiga muvofiq shartlarni taqdim eting.
 
 ## Railway
-Dockerfile builds the Python app. `server.py` serves only the Mini App and health endpoint, and starts the polling worker once BOT_TOKEN and ADMIN_ID are present. Mount a persistent volume at /data and set DB_PATH=/data/donat.sqlite3, MINI_APP_URL to the generated HTTPS domain. Optionally provide private catalog mappings in YUPAY_PRODUCTS_JSON instead of a local file. Free plan limits may pause service; credentials are set in Railway Variables, never in the public repository.
+Dockerfile builds the Python app. `server.py` serves the Mini App, health endpoint and read-only public product prices at /api/catalog, and starts the polling worker once BOT_TOKEN and ADMIN_ID are present. Mount a persistent volume at /data and set DB_PATH=/data/donat.sqlite3, MINI_APP_URL to the generated HTTPS domain. Optionally provide private catalog mappings in YUPAY_PRODUCTS_JSON instead of a local file. Free plan limits may pause service; credentials are set in Railway Variables, never in the public repository.
+
+The Mini App uses current SQLite Stars prices; price 0 or an unavailable catalog prevents adding products to the cart. No price was set by this update.

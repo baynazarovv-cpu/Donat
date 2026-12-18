@@ -1,6 +1,7 @@
 """Serve only the Mini App; start Telegram polling when credentials are set."""
-import http.server, logging, os, threading, time
+import http.server, json, logging, os, sqlite3, threading, time
 from pathlib import Path
+from contextlib import closing
 
 ROOT=Path(__file__).resolve().parent
 log=logging.getLogger("launcher")
@@ -14,19 +15,35 @@ def bot_worker():
             log.warning("Telegram worker stopped (%s); retrying in 30 seconds.",type(exc).__name__)
             time.sleep(30)
 
+def public_catalog():
+    # Read-only connection and explicit columns; never expose order/user data.
+    uri=Path(os.getenv("DB_PATH",str(ROOT/"donat.sqlite3"))).resolve().as_uri()+"?mode=ro"
+    with closing(sqlite3.connect(uri,uri=True,timeout=5)) as connection:
+        return [{"game":game,"label":label,"price":price}
+                for game,label,price in connection.execute("SELECT game,label,price FROM products ORDER BY id")]
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path.split("?",1)[0] in ("/","/index.html"):
+        status=200
+        path=self.path.split("?",1)[0]
+        if path in ("/","/index.html"):
             body=(ROOT/"index.html").read_bytes()
             content="text/html; charset=utf-8"
-        elif self.path=="/health":
+        elif path=="/api/catalog":
+            content="application/json; charset=utf-8"
+            try: body=json.dumps({"currency":"XTR","products":public_catalog()},ensure_ascii=False).encode()
+            except sqlite3.Error:
+                status=503
+                body=b'{"error":"catalog_unavailable"}'
+        elif path=="/health":
             body=b"ok";content="text/plain"
         else:
             self.send_error(404);return
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type",content)
         self.send_header("Content-Length",str(len(body)))
         self.send_header("X-Content-Type-Options","nosniff")
+        if path in ("/api/catalog","/","/index.html"): self.send_header("Cache-Control","no-store")
         self.end_headers();self.wfile.write(body)
     def log_message(self,*args): pass
 

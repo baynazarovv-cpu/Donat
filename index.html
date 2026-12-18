@@ -20,7 +20,7 @@ small{display:block;font-size:10px;letter-spacing:.06em;color:var(--mu);text-tra
 .bal strong{font-size:22px;display:block}
 .btn{background:var(--ac);color:#fff;border:0;border-radius:12px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer}
 .btn.big{width:100%;padding:14px;margin-top:4px}
-.btn.sm{padding:4px 12px}
+.btn.sm{padding:4px 12px}.btn:disabled{opacity:.42;cursor:not-allowed}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .two button{background:var(--card);border:1px solid var(--bd);color:var(--tx);border-radius:14px;padding:12px;font:inherit;font-weight:600;cursor:pointer}
 .ban{border-radius:18px;padding:18px;background:linear-gradient(120deg,#2b4bd8,#7a3ff0);color:#fff;margin:12px 0}
@@ -55,15 +55,30 @@ input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);back
 <div id="t"></div>
 <script>
 const C=[
-{n:"Mobile Legends",s:"ALMAZ & PASS",e:"⚔️",g:["#5b3df5","#c13bd6"],f:["Player ID","Server ID"],p:[["86 almaz",16000],["172 almaz",32000],["344 almaz",62000],["Haftalik pass",28000]]},
-{n:"PUBG Mobile",s:"UC & PRIME",e:"🪖",g:["#3a4a5c","#a8741a"],f:["Player ID"],p:[["60 UC",12000],["325 UC",58000],["660 UC",115000]]},
-{n:"Free Fire",s:"ALMAZ & OBUNA",e:"🔥",g:["#f0620f","#7b1fa2"],f:["Player ID"],p:[["100 almaz",13000],["310 almaz",38000],["Haftalik obuna",30000]]},
-{n:"Telegram Stars",s:"STARS",e:"⭐",g:["#2b7cff","#8a5cf6"],f:["Telegram username"],p:[["50 Stars",12000],["100 Stars",23000],["500 Stars",110000]]},
-{n:"Telegram Premium",s:"PREMIUM",e:"💎",g:["#6a4cff","#d04cc4"],f:["Telegram username"],p:[["3 oy",190000],["6 oy",250000],["12 oy",430000]]},
-{n:"Steam",s:"WALLET USD",e:"🎮",g:["#1b2838","#2a6f97"],f:["Steam login"],p:[["5 USD",68000],["10 USD",132000],["20 USD",260000]]}
+{n:"Mobile Legends",s:"ALMAZ & PASS",e:"⚔️",g:["#5b3df5","#c13bd6"],f:["Player ID","Server ID"],p:["86 almaz","172 almaz","344 almaz","Haftalik pass"]},
+{n:"PUBG Mobile",s:"UC & PRIME",e:"🪖",g:["#3a4a5c","#a8741a"],f:["Player ID"],p:["60 UC","325 UC","660 UC"]},
+{n:"Free Fire",s:"ALMAZ & OBUNA",e:"🔥",g:["#f0620f","#7b1fa2"],f:["Player ID"],p:["100 almaz","310 almaz","Haftalik obuna"]},
+{n:"Telegram Stars",s:"STARS",e:"⭐",g:["#2b7cff","#8a5cf6"],f:["Telegram username"],p:["50 Stars","100 Stars","500 Stars"]},
+{n:"Telegram Premium",s:"PREMIUM",e:"💎",g:["#6a4cff","#d04cc4"],f:["Telegram username"],p:["3 oy","6 oy","12 oy"]},
+{n:"Steam",s:"WALLET USD",e:"🎮",g:["#1b2838","#2a6f97"],f:["Steam login"],p:["5 USD","10 USD","20 USD"]}
 ];
 const $=s=>document.querySelector(s);
-let v="home",cart=[],hist=[],bal=0;
+let v="home",cart=[],prices=new Map(),catalogState="loading",activeCategory=null;
+const productKey=(game,label)=>JSON.stringify([game,label]);
+const priceOf=(game,label)=>prices.get(productKey(game,label))||0;
+async function loadCatalog(){
+  catalogState="loading";draw();
+  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),8000);
+  try{
+    const response=await fetch("/api/catalog",{cache:"no-store",signal:controller.signal});
+    if(!response.ok)throw Error("unavailable");
+    const data=await response.json();
+    if(data.currency!=="XTR"||!Array.isArray(data.products))throw Error("invalid");
+    prices=new Map(data.products.filter(p=>typeof p.game==="string"&&typeof p.label==="string"&&Number.isSafeInteger(p.price)&&p.price>=0).map(p=>[productKey(p.game,p.label),p.price]));
+    catalogState="ready";
+  }catch(e){prices=new Map();catalogState="error"}
+  finally{clearTimeout(timer);draw();if(activeCategory!==null)openC(activeCategory)}
+}
 const F=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g," ");
 const E=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 function toast(t){const b=$("#t");b.textContent=t;b.style.opacity=1;clearTimeout(toast.i);toast.i=setTimeout(()=>b.style.opacity=0,2200)}
@@ -76,29 +91,31 @@ const u=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initDataUnsafe&&Telegr
 h=`<div class="top"><div class="av"></div><div class="gr"><small>Salom,</small><b>${E(u?u.first_name:"do’st")}</b></div><button class="chip" onclick="theme()">🌙</button></div>
 <div class="bal"><div><small>To’lov</small><strong>Buyurtma bo’yicha</strong></div><button class="btn" onclick="toast('To’lov Telegram Stars orqali, bot chatida')">Ma’lumot</button></div>
 <div class="two"><button onclick="toast('Bot chatiga qayting')">✈️ Bizning telegram</button><button onclick="toast('Bot chatiga savolingizni yozing')">🎧 Yordam</button></div>
-<div class="ban"><small>Maxsus</small><h2>DonatShop24</h2><p>O’yinni tanlang, ID kiriting, buyurtma bering</p></div>
+<div class="ban"><small>Maxsus</small><h2>DonatShop24</h2><p>O’yin va mahsulotni tanlang</p></div>
+${catalogState==="loading"?'<p class="mu">Narxlar yuklanmoqda…</p>':catalogState==="error"?'<div class="row"><span>Do’kon vaqtincha mavjud emas.</span><button class="btn sm" onclick="loadCatalog()">Qayta urinish</button></div>':![...prices.values()].some(p=>p>0)?'<p class="mu">Savdo hali ochilmagan. Narxlar tayyorlanmoqda.</p>':''}
 <h3 class="kt">KATEGORIYALAR</h3>
 <div class="grid">${C.map((c,i)=>`<button class="cat" style="background:linear-gradient(145deg,${c.g[0]},${c.g[1]})" onclick="openC(${i})"><span class="em">${c.e}</span><b>${c.n}</b><i>${c.s}</i></button>`).join("")}</div>`;
 }else if(v=="cart"){
-const t=cart.reduce((a,x)=>a+x.p,0);
-h=`<h3 class="kt">SAVAT</h3>`+(cart.length?cart.map((x,i)=>`<div class="row"><div><b>${E(x.g)}: ${E(x.l)}</b><small>${E(x.id)}</small></div><div class="r">Botda narx<button class="x" onclick="del(${i})">✕</button></div></div>`).join("")+`<div class="row"><b>Jami</b><b>Botda tasdiqlanadi</b></div><button class="btn big" onclick="order()">Buyurtma berish</button>`:`<p class="mu">Savat bo’sh. Asosiy sahifadan o’yin tanlang.</p>`);
+const t=cart.reduce((a,x)=>a+priceOf(x.g,x.l),0),ready=cart.every(x=>priceOf(x.g,x.l)>0);
+h=`<h3 class="kt">SAVAT</h3>`+(cart.length?cart.map((x,i)=>`<div class="row"><div><b>${E(x.g)}: ${E(x.l)}</b><small>${E(x.id)}</small></div><div class="r">${priceOf(x.g,x.l)>0?F(priceOf(x.g,x.l))+" ⭐":"Mavjud emas"}<button class="x" onclick="del(${i})">✕</button></div></div>`).join("")+`<div class="row"><b>Jami</b><b>${ready?F(t)+" ⭐":"Tasdiqlanmagan"}</b></div><button class="btn big" onclick="order()" ${ready?"":"disabled"}>Buyurtma berish</button>`:`<p class="mu">Savat bo’sh. Asosiy sahifadan o’yin tanlang.</p>`);
 }else{
-h=`<h3 class="kt">BUYURTMALAR TARIXI</h3>`+(hist.length?hist.map(o=>`<div class="row"><div><b>${F(o.t)} So’m</b><small>${E(o.d)} · ${o.n} ta mahsulot</small></div><span class="st">Kutilmoqda</span></div>`).join(""):`<p class="mu">Buyurtma tarixini bot chatida /orders orqali ko’ring</p>`);
+h=`<h3 class="kt">BUYURTMALAR TARIXI</h3><p class="mu">Buyurtma tarixini bot chatida /orders orqali ko’ring</p>`;
 }
 $("#app").innerHTML=h;
 document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
 $("#cn").textContent=cart.length||"";
 }
-function openC(i){const c=C[i];
-$("#sh").innerHTML=`<div class="sc"><div class="hd"><b>${c.n}</b><button class="x" onclick="shut()">✕</button></div>`+c.f.map((f,j)=>`<input id="f${j}" placeholder="${f}" autocomplete="off">`).join("")+c.p.map((p,j)=>`<div class="row"><span>${p[0]}</span><span class="r">Botda narx<button class="btn sm" onclick="add(${i},${j})">+</button></span></div>`).join("")+`</div>`;
+function openC(i){const c=C[i];activeCategory=i;
+$("#sh").innerHTML=`<div class="sc"><div class="hd"><b>${c.n}</b><button class="x" onclick="shut()">✕</button></div>`+c.f.map((f,j)=>`<input id="f${j}" placeholder="${f}" autocomplete="off">`).join("")+c.p.map((p,j)=>{const price=priceOf(c.n,p);return `<div class="row"><span>${E(p)}</span><span class="r">${price?F(price)+" ⭐":catalogState==="loading"?"Yuklanmoqda…":"Mavjud emas"}<button class="btn sm" onclick="add(${i},${j})" ${price?"":"disabled"}>+</button></span></div>`}).join("")+`</div>`;
 $("#sh").className="sh on"}
-function shut(){$("#sh").className="sh"}
-function add(i,j){const c=C[i],ids=c.f.map((f,k)=>$("#f"+k).value.trim());
+function shut(){activeCategory=null;$("#sh").className="sh"}
+function add(i,j){const c=C[i],price=priceOf(c.n,c.p[j]);if(!price){toast("Mahsulot hali sotuvda emas");return}const ids=c.f.map((f,k)=>$("#f"+k).value.trim());
 if(ids.some(x=>!x||x.length>80)){toast("Avval "+c.f.join(" va ")+" kiriting");return}
-cart.push({g:c.n,l:c.p[j][0],p:c.p[j][1],id:ids.join(" / ")});toast("Savatga qo’shildi");draw()}
+if(cart.length>=15){toast("Savatda 15 ta mahsulotdan ortiq bo’lmasin");return}cart.push({g:c.n,l:c.p[j],id:ids.join(" / ")});toast("Savatga qo’shildi");draw()}
 function del(i){cart.splice(i,1);draw()}
-function order(){const t=cart.reduce((a,x)=>a+x.p,0),w=window.Telegram&&Telegram.WebApp;if(!cart.length)return;if(w&&w.platform&&w.platform!=="unknown"){const data=JSON.stringify({items:cart.map(x=>({g:x.g,l:x.l,id:x.id}))});if(new TextEncoder().encode(data).length>4000){toast("Savat juda katta");return}try{w.sendData(data);toast("Bot chatidan tasdiqlashni kuting")}catch(e){toast("Bot chatidagi Do’kon tugmasidan oching")}return}toast("Buyurtma berish uchun Telegram botdan oching")}
+function order(){if(cart.some(x=>!priceOf(x.g,x.l))){toast("Mahsulot narxi hali tasdiqlanmagan");return}const w=window.Telegram&&Telegram.WebApp;if(!cart.length)return;if(w&&w.platform&&w.platform!=="unknown"){const data=JSON.stringify({items:cart.map(x=>({g:x.g,l:x.l,id:x.id}))});if(new TextEncoder().encode(data).length>4000){toast("Savat juda katta");return}try{w.sendData(data);toast("Bot chatidan tasdiqlashni kuting")}catch(e){toast("Bot chatidagi Do’kon tugmasidan oching")}return}toast("Buyurtma berish uchun Telegram botdan oching")}
 if(window.Telegram&&Telegram.WebApp) Telegram.WebApp.ready();
 draw();
+loadCatalog();
 </script></body></html>
 
