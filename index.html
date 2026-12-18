@@ -74,29 +74,31 @@ let h="";
 if(v=="home"){
 const u=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initDataUnsafe&&Telegram.WebApp.initDataUnsafe.user;
 h=`<div class="top"><div class="av"></div><div class="gr"><small>Salom,</small><b>${E(u?u.first_name:"do’st")}</b></div><button class="chip" onclick="theme()">🌙</button></div>
-<div class="bal"><div><small>Balans</small><strong>${F(bal)} So’m</strong></div><button class="btn" onclick="toast('To’lov bo’limi hali ulanmagan')">+ To’ldirish</button></div>
-<div class="two"><button onclick="toast('Kanal havolasi qo’shiladi')">✈️ Bizning telegram</button><button onclick="toast('Admin havolasi qo’shiladi')">🎧 Yordam</button></div>
-<div class="ban"><small>Maxsus</small><h2>Tez va arzon donat</h2><p>O’yinni tanlang, ID kiriting, buyurtma bering</p></div>
+<div class="bal"><div><small>To’lov</small><strong>Buyurtma bo’yicha</strong></div><button class="btn" onclick="toast('To’lov Telegram Stars orqali, bot chatida')">Ma’lumot</button></div>
+<div class="two"><button onclick="toast('Bot chatiga qayting')">✈️ Bizning telegram</button><button onclick="toast('Bot chatiga savolingizni yozing')">🎧 Yordam</button></div>
+<div class="ban"><small>Maxsus</small><h2>DonatShop24</h2><p>O’yinni tanlang, ID kiriting, buyurtma bering</p></div>
 <h3 class="kt">KATEGORIYALAR</h3>
 <div class="grid">${C.map((c,i)=>`<button class="cat" style="background:linear-gradient(145deg,${c.g[0]},${c.g[1]})" onclick="openC(${i})"><span class="em">${c.e}</span><b>${c.n}</b><i>${c.s}</i></button>`).join("")}</div>`;
 }else if(v=="cart"){
 const t=cart.reduce((a,x)=>a+x.p,0);
-h=`<h3 class="kt">SAVAT</h3>`+(cart.length?cart.map((x,i)=>`<div class="row"><div><b>${E(x.g)}: ${E(x.l)}</b><small>${E(x.id)}</small></div><div class="r">${F(x.p)}<button class="x" onclick="del(${i})">✕</button></div></div>`).join("")+`<div class="row"><b>Jami</b><b>${F(t)} So’m</b></div><button class="btn big" onclick="order()">Buyurtma berish</button>`:`<p class="mu">Savat bo’sh. Asosiy sahifadan o’yin tanlang.</p>`);
+h=`<h3 class="kt">SAVAT</h3>`+(cart.length?cart.map((x,i)=>`<div class="row"><div><b>${E(x.g)}: ${E(x.l)}</b><small>${E(x.id)}</small></div><div class="r">Botda narx<button class="x" onclick="del(${i})">✕</button></div></div>`).join("")+`<div class="row"><b>Jami</b><b>Botda tasdiqlanadi</b></div><button class="btn big" onclick="order()">Buyurtma berish</button>`:`<p class="mu">Savat bo’sh. Asosiy sahifadan o’yin tanlang.</p>`);
 }else{
-h=`<h3 class="kt">BUYURTMALAR TARIXI</h3>`+(hist.length?hist.map(o=>`<div class="row"><div><b>${F(o.t)} So’m</b><small>${E(o.d)} · ${o.n} ta mahsulot</small></div><span class="st">Kutilmoqda</span></div>`).join(""):`<p class="mu">Hali buyurtma yo’q</p>`);
+h=`<h3 class="kt">BUYURTMALAR TARIXI</h3>`+(hist.length?hist.map(o=>`<div class="row"><div><b>${F(o.t)} So’m</b><small>${E(o.d)} · ${o.n} ta mahsulot</small></div><span class="st">Kutilmoqda</span></div>`).join(""):`<p class="mu">Buyurtma tarixini bot chatida /orders orqali ko’ring</p>`);
 }
 $("#app").innerHTML=h;
 document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
 $("#cn").textContent=cart.length||"";
 }
 function openC(i){const c=C[i];
-$("#sh").innerHTML=`<div class="sc"><div class="hd"><b>${c.n}</b><button class="x" onclick="shut()">✕</button></div>`+c.f.map((f,j)=>`<input id="f${j}" placeholder="${f}" autocomplete="off">`).join("")+c.p.map((p,j)=>`<div class="row"><span>${p[0]}</span><span class="r">${F(p[1])} So’m<button class="btn sm" onclick="add(${i},${j})">+</button></span></div>`).join("")+`</div>`;
+$("#sh").innerHTML=`<div class="sc"><div class="hd"><b>${c.n}</b><button class="x" onclick="shut()">✕</button></div>`+c.f.map((f,j)=>`<input id="f${j}" placeholder="${f}" autocomplete="off">`).join("")+c.p.map((p,j)=>`<div class="row"><span>${p[0]}</span><span class="r">Botda narx<button class="btn sm" onclick="add(${i},${j})">+</button></span></div>`).join("")+`</div>`;
 $("#sh").className="sh on"}
 function shut(){$("#sh").className="sh"}
 function add(i,j){const c=C[i],ids=c.f.map((f,k)=>$("#f"+k).value.trim());
-if(ids.some(x=>!x)){toast("Avval "+c.f.join(" va ")+" kiriting");return}
+if(ids.some(x=>!x||x.length>80)){toast("Avval "+c.f.join(" va ")+" kiriting");return}
 cart.push({g:c.n,l:c.p[j][0],p:c.p[j][1],id:ids.join(" / ")});toast("Savatga qo’shildi");draw()}
 function del(i){cart.splice(i,1);draw()}
-function order(){const t=cart.reduce((a,x)=>a+x.p,0),w=window.Telegram&&Telegram.WebApp;if(w&&w.initData){w.sendData(JSON.stringify({items:cart.map(x=>({g:x.g,l:x.l,id:x.id}))}));return}hist.unshift({n:cart.length,t:t,d:new Date().toLocaleString("uz")});cart=[];toast("Buyurtma yuborildi (namuna)");go("hist")}
+function order(){const t=cart.reduce((a,x)=>a+x.p,0),w=window.Telegram&&Telegram.WebApp;if(!cart.length)return;if(w&&w.platform&&w.platform!=="unknown"){const data=JSON.stringify({items:cart.map(x=>({g:x.g,l:x.l,id:x.id}))});if(new TextEncoder().encode(data).length>4000){toast("Savat juda katta");return}try{w.sendData(data);toast("Bot chatidan tasdiqlashni kuting")}catch(e){toast("Bot chatidagi Do’kon tugmasidan oching")}return}toast("Buyurtma berish uchun Telegram botdan oching")}
+if(window.Telegram&&Telegram.WebApp) Telegram.WebApp.ready();
 draw();
 </script></body></html>
+
