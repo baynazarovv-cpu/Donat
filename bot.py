@@ -142,6 +142,7 @@ ADMIN_COMMANDS=[
     ("admin","Admin boshqaruvi"),
     ("all","Barcha buyurtmalar"),
     ("report","Savdo hisoboti"),
+    ("match","YuPay bilan mahsulotlarni solishtirish"),
     ("supplier","YuPay holati va balansi"),
     ("supplier_catalog","YuPay ulgurji katalogi"),
     ("price","Narx sozlash: ID va Stars"),
@@ -271,8 +272,8 @@ def handle(m):
         if q: send(ADMIN,f"Yordam so’rovi | ID {uid}\n{q[:1500]}"); send(uid,"Savolingiz administratorga yuborildi.")
         else: send(uid,"/help Savolingiz shaklida yozing. To’lov muammosi bo’lsa /paysupport va buyurtma raqamini yozing.")
     elif uid==ADMIN and cmd=="/admin":
-        send(uid,"ADMIN BOSHQARUVI\n\nBuyurtmalar\n/all — barcha buyurtmalar\n/done ID — qo‘lda yakunlash\n/refund ID — to‘lovni qaytarish\n\nMoliyaviy hisobot\n/report day — bugun\n/report month — oy bo‘yicha\n/price ID NARX — Stars narxini sozlash\n\nYuPay\n/supplier — holat va balans\n/supplier_catalog NOM — ulgurji narxlar\n\nMijozlar\n/reply USER_ID matn — javob yuborish\n\nXaridor menyusi: /start")
-    elif cmd in ("/supplier","/supplier_catalog"):
+        send(uid,"ADMIN BOSHQARUVI\n\nBuyurtmalar\n/all — barcha buyurtmalar\n/done ID — qo‘lda yakunlash\n/refund ID — to‘lovni qaytarish\n\nMoliyaviy hisobot\n/report day — bugun\n/report month — oy bo‘yicha\n/price ID NARX — Stars narxini sozlash\n\nYuPay\n/match — mahsulotlarni solishtirish\n/supplier — holat va balans\n/supplier_catalog NOM — ulgurji narxlar\n\nMijozlar\n/reply USER_ID matn — javob yuborish\n\nXaridor menyusi: /start")
+    elif cmd in ("/supplier","/supplier_catalog","/match"):
         if uid!=ADMIN or m.get("chat",{}).get("type")!="private":
             return
         if not fulfillment.KEY:
@@ -280,7 +281,27 @@ def handle(m):
         if not fulfillment.KEY.startswith("ypk_") or any(c.isspace() for c in fulfillment.KEY):
             send(uid,"YuPay API kalit formati noto‘g‘ri: faqat kalitning o‘zini kiriting."); return
         try:
-            if cmd=="/supplier":
+            if cmd=="/match":
+                rows=catalog()
+                options=fulfillment.candidates(fulfillment.read_supplier("/catalog"),rows)
+                lines=["YuPay • dastlabki moslik (USD). Xarid va narxlar o‘zgarmadi."]
+                with connect() as db:
+                    db.execute("CREATE TABLE IF NOT EXISTS supplier_review(product_id INTEGER PRIMARY KEY, options TEXT, updated TEXT)")
+                    for p in rows:
+                        choices=options[p["id"]]
+                        db.execute("INSERT OR REPLACE INTO supplier_review VALUES(?,?,?)",(p["id"],json.dumps(choices),now()))
+                        title=f"{p['id']}. {p['game']} {p['label']}"
+                        if not choices: lines.append(title+" — moslik topilmadi"); continue
+                        for option in choices[:3]:
+                            lines.append(title+" — $"+option["expected_price"]+" "+option["product"][:50]+" "+option["name"][:50]+" ("+", ".join(option["fields"])+")")
+                        if len(choices)>3: lines.append(f"Yana {len(choices)-3} variant")
+                message=""
+                for line in lines:
+                    if len(message)+len(line)>3200:
+                        send(uid,message); message=""
+                    message+=line+"\n"
+                if message: send(uid,message)
+            elif cmd=="/supplier":
                 profile=fulfillment.read_supplier("/me")
                 balance=fulfillment.Decimal(str(profile["balance_usd"]))
                 if not balance.is_finite(): raise ValueError

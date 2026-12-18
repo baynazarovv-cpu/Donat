@@ -148,3 +148,51 @@ def advance(plan):
             message="\n".join(codes)
             if len(message)<=3000:return "done",message
     return "waiting",None
+
+def candidates(data, products):
+    """Review only. Do not assume a market or silently change denominations."""
+    from decimal import ROUND_CEILING
+    options={p["id"]:[] for p in products}
+    groups={}
+    for p in products: groups.setdefault(p["game"],[]).append(p)
+    for b in data["brands"]:
+        for prod in b["products"]:
+            title=" ".join([b["name"],prod["name"],prod.get("slug","")]).lower().replace("-"," ")
+            if any(k in title for k in ("voucher","gift card","ваучер","pin code")): continue
+            for game,rows in groups.items():
+                if game.lower() not in title and not (game.startswith("Telegram") and "telegram" in title): continue
+                if game in ("Mobile Legends","PUBG Mobile","Free Fire") and "·" in b["name"] and not re.search("глобал|global|узбекистан|uzbekistan",title): continue
+                for sku in prod["skus"]:
+                    if sku.get("stock")==0: continue
+                    name=sku["name"].lower()
+                    kind=sku["kind"]
+                    for p in rows:
+                        label=p["label"]
+                        n=label.split()[0]
+                        extra={}
+                        try:
+                            if game=="Telegram Stars" and kind=="unit" and "star" in title+" "+name:
+                                if not sku["min_qty"]<=int(n)<=sku["max_qty"]: continue
+                                extra={"quantity":int(n)}
+                            elif game=="Steam" and kind=="amount":
+                                if not Decimal(sku["min_amount_usd"])<=Decimal(n)<=Decimal(sku["max_amount_usd"]): continue
+                                extra={"amount_usd":n}
+                            elif kind=="fixed":
+                                if game=="Telegram Premium" and "premium" in title+" "+name:
+                                    if not re.search(r"(?<!\d)"+n+r"\s*(мес|month|oy)",name): continue
+                                elif game=="PUBG Mobile":
+                                    if not re.fullmatch(n+r"\s*uc",name): continue
+                                elif game in ("Free Fire","Mobile Legends"):
+                                    if n.isdigit():
+                                        if not re.fullmatch(n+r"\s*(diamonds?|алмаз\w*)",name): continue
+                                    elif name not in ("weekly membership","weekly diamond pass","weekly pass"): continue
+                                else: continue
+                            else: continue
+                            cost=Decimal(sku["price_usd"]) if not extra else (Decimal(sku["unit_price_usd"])*Decimal(n)).quantize(Decimal(".01"),rounding=ROUND_CEILING)
+                            if not cost.is_finite() or cost<=0: continue
+                            sku_id=str(uuid.UUID(sku["sku_id"]))
+                        except (ValueError,TypeError,KeyError,InvalidOperation): continue
+                        fields=[f["key"] for f in prod.get("required_fields",[]) if f.get("required",True)]
+                        options[p["id"]].append(dict(sku_id=sku_id,expected_price=str(cost),kind=kind,fields=fields,
+                            supplier_brand=b.get("slug",""),product=prod.get("slug",""),name=sku["name"],**extra))
+    return options
