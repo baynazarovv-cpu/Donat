@@ -41,6 +41,8 @@ def init():
         CREATE TABLE IF NOT EXISTS help_limit(user_id INTEGER PRIMARY KEY, last_at INTEGER NOT NULL);
         """)
         c.executemany("INSERT OR IGNORE INTO products(game,label,price) VALUES(?,?,?)", [(g,l,0) for g,l,_ in PRODUCTS])
+        import webstore
+        webstore.setup(c)
 
 def now():
     return datetime.now(TZ).isoformat(timespec="seconds")
@@ -141,9 +143,8 @@ def tg(method, **data):
     return result["result"]
 
 PUBLIC_COMMANDS=[
-    ("start","Do‘konni ochish"),
-    ("catalog","Mahsulotlar va narxlar"),
-    ("orders","Mening buyurtmalarim"),
+    ("start","Yordam menyusi"),
+    ("orders","Avvalgi buyurtmalar"),
     ("help","Yordam"),
     ("paysupport","To‘lov bo‘yicha yordam"),
 ]
@@ -154,7 +155,12 @@ ADMIN_COMMANDS=[
     ("match","YuPay bilan mahsulotlarni solishtirish"),
     ("supplier","YuPay holati va balansi"),
     ("supplier_catalog","YuPay ulgurji katalogi"),
-    ("price","Narx sozlash: ID va Stars"),
+    ("weborders","Saytdagi buyurtmalar"),
+    ("webprices","Saytdagi mahsulot va so‘m narxlari"),
+    ("webprice","Sayt narxi: ID va so‘m"),
+    ("webpaid","Tekshirilgan to‘lovni belgilash"),
+    ("webdone","Sayt buyurtmasini yakunlash"),
+    ("webcancel","To‘lanmagan buyurtmani bekor qilish"),
     ("done","Yetkazilgan buyurtmani belgilash"),
     ("refund","To‘lovni qaytarish: ID"),
     ("reply","Mijozga javob: ID va matn"),
@@ -174,13 +180,9 @@ def send(chat, text, **extra):
     return tg("sendMessage",chat_id=chat,text=text[:4000],**extra)
 
 def shop(chat):
-    if not APP_URL:
-        send(chat,"Do’kon havolasi hali sozlanmagan. /catalog orqali mahsulotlarni ko’ring.")
-        return
-    keyboard=[[{"text":"🛒 Do’kon","web_app":{"url":APP_URL}}],
-              [{"text":"/catalog"},{"text":"/orders"},{"text":"/help"}]]
-    if chat==ADMIN: keyboard.append([{"text":"/admin"}])
-    send(chat,"DonatShop24’ga xush kelibsiz! Do’kon, buyurtmalar va yordam quyidagi menyuda.",reply_markup={"keyboard":keyboard,"resize_keyboard":True})
+    keyboard=[[{"text":"/orders"},{"text":"/help"},{"text":"/paysupport"}]]
+    if chat==ADMIN: keyboard += [[{"text":"/admin"},{"text":"/weborders"},{"text":"/webprices"}]]
+    send(chat,"DonatShop24 yordam xizmatiga xush kelibsiz. Telegram ichida yangi raqamli savdo va to‘lov yopilgan. Avvalgi buyurtmalar hamda yordam uchun menyudan foydalaning.",reply_markup={"keyboard":keyboard,"resize_keyboard":True})
 
 def summary(o):
     return f"#{o['id']} | {money(o['total'])} | {STATUS[o['status']]}"
@@ -212,20 +214,7 @@ def daily_report():
     with connect() as c: c.execute("INSERT OR IGNORE INTO report_delivery VALUES(?)",(day,))
 
 def faq(uid, question):
-    fallback="Buyurtmalar: /orders. Narxlar: /catalog. Savolingizni administratorga yuborish uchun /help matn yozing."
-    if not (AI_KEY and AI_MODEL): return fallback
-    with connect() as c:
-        last=c.execute("SELECT last_at FROM help_limit WHERE user_id=?",(uid,)).fetchone()
-        t=int(time.time())
-        if last and t-last[0]<30: return "Iltimos 30 soniya kuting."
-        c.execute("INSERT OR REPLACE INTO help_limit VALUES(?,?)",(uid,t))
-    prices="\n".join(f"{p['game']} {p['label']}: {money(p['price']) if p['price'] else 'hali sozlanmagan'}" for p in catalog())
-    try:
-        resp=request("https://api.openai.com/v1/responses",{"model":AI_MODEL,"instructions":"Sen DonatShop24 yordamchisisan. Faqat katalog, buyurtma tartibi va umumiy yordam haqida o'zbekcha javob ber. To'lov qabul qilinganini yoki mahsulot yetkazilganini tasdiqlama, narxni o'zgartirma, shaxsiy/parol/karta ma'lumotini so'rama. Noaniq bo'lsa /help ga yo'naltir. Katalog:\n"+prices,"input":question[:1000],"store":False,"max_output_tokens":300},{"Authorization":"Bearer "+AI_KEY},timeout=20)
-        answer="".join(c.get("text","") for o in resp.get("output",[]) for c in o.get("content",[]) if c.get("type")=="output_text")
-        return answer or fallback
-    except Exception:
-        log.warning("AI so’rovi muvaffaqiyatsiz"); return fallback
+    return "Avvalgi buyurtmalar: /orders. Administratorga savol yuborish uchun /help matn yozing."
 
 def handle(m):
     if m.get("chat",{}).get("type")!="private": return
@@ -233,17 +222,7 @@ def handle(m):
     if not isinstance(uid,int): return
     text=m.get("text","").strip()
     if "web_app_data" in m:
-        try:
-            raw=m["web_app_data"]["data"]
-            if len(raw.encode())>4096: raise ValueError("Savat juda katta.")
-            o,new=create_order(uid,json.loads(raw),f"{uid}:{m['message_id']}")
-        except json.JSONDecodeError: send(uid,"Savat ma’lumoti noto’g’ri."); return
-        except ValueError as exc: send(uid,"Buyurtma qabul qilinmadi: "+str(exc)[:180]); return
-        except (KeyError,TypeError): send(uid,"Buyurtma qabul qilinmadi. Savatni tekshiring."); return
-        job=delivery_job(o["id"])
-        name=("\nTekshirilgan akkaunt: "+str(job["nickname"])[:100]) if job and job["nickname"] else ""
-        send(uid,details(o)+name+f"\nJoriy narxni tasdiqlash: /confirm {o['id']}\nBekor qilish: /cancel {o['id']}")
-        if new: send(ADMIN,"Yangi buyurtma:\n"+details(o))
+        send(uid,"Telegram ichida yangi savdo yopilgan. /help")
         return
     if "successful_payment" in m:
         payment=m["successful_payment"]
@@ -252,28 +231,17 @@ def handle(m):
         with connect() as c:
             changed=c.execute("UPDATE orders SET status='paid',paid_at=?,charge_id=? WHERE id=? AND user_id=? AND status='checkout' AND total=? AND ?='XTR' AND charge_id IS NULL",(now(),payment["telegram_payment_charge_id"],oid,uid,payment["total_amount"],payment["currency"])).rowcount
         if changed:
-            send(uid,summary(get_order(oid))+"\nTo’lov qabul qilindi. "+("Avtomatik yetkazish navbatga qo’yildi." if delivery_job(oid) else "Yetkazish administrator tomonidan bajariladi."))
-            send(ADMIN,"To’langan buyurtma:\n"+details(get_order(oid))+("\nAvtomatik yetkazish navbatda." if delivery_job(oid) else f"\nYetkazilgandan keyin /done {oid}"))
+            send(uid,summary(get_order(oid))+"\nTo’lov qabul qilindi. "+"Yetkazish administrator tomonidan bajariladi.")
+            send(ADMIN,"To’langan buyurtma:\n"+details(get_order(oid))+("\nEski avtomatik buyurtma: qo‘lda tekshiring." if delivery_job(oid) else f"\nYetkazilgandan keyin /done {oid}"))
         else:
             o=get_order(oid)
             if not o or o["charge_id"]!=payment["telegram_payment_charge_id"]: send(ADMIN,f"To’lov nomuvofiqligi #{oid}: qo’lda tekshiring.")
         return
     args=text.split(); cmd=args[0].split("@")[0].lower() if args else ""
     if cmd=="/start": shop(uid)
-    elif cmd=="/catalog": send(uid,"\n".join(f"{p['id']}. {p['game']} {p['label']} — "+(money(p["price"]) if p["price"] else "sozlanmagan") for p in catalog()))
+    elif cmd=="/catalog": send(uid,"Telegram ichida yangi savdo yopilgan. /help")
     elif cmd=="/orders": send(uid,list_orders(uid))
-    elif cmd=="/confirm" and len(args)==2 and args[1].isdigit():
-        oid=int(args[1])
-        o=get_order(oid)
-        if not o or o["user_id"]!=uid or o["status"] not in ("pending","confirmed"):
-            send(uid,"Buyurtma topilmadi yoki holati mos emas."); return
-        if fulfillment.ENABLED != bool(delivery_job(oid)):
-            send(uid,"Yetkazish rejimi o’zgargan. Administratorga murojaat qiling."); return
-        if not ready_for_payment(o):
-            send(uid,"Narx yoki yetkazish imkoniyati o‘zgardi. To‘lov ochilmadi. /help"); return
-        if o["status"]=="pending" and not transition(oid,"pending","confirmed",uid):
-            send(uid,"Buyurtma holati o’zgardi."); return
-        tg("sendInvoice",chat_id=uid,title=f"DonatShop24 #{oid}",description="Raqamli mahsulot buyurtmasi; "+("avtomatik yetkazish" if delivery_job(oid) else "qo’lda yetkazish"),payload=f"donat:{oid}",currency="XTR",provider_token="",prices=[{"label":"Buyurtma","amount":o["total"]}])
+    elif cmd=="/confirm": send(uid,"Yangi Telegram to‘lovi yopilgan. /paysupport")
     elif cmd=="/cancel" and len(args)==2 and args[1].isdigit():
         oid=int(args[1])
         if transition(oid,"pending","cancelled",uid): send(uid,"Bekor qilindi.")
@@ -283,7 +251,28 @@ def handle(m):
         if q: send(ADMIN,f"Yordam so’rovi | ID {uid}\n{q[:1500]}"); send(uid,"Savolingiz administratorga yuborildi.")
         else: send(uid,"/help Savolingiz shaklida yozing. To’lov muammosi bo’lsa /paysupport va buyurtma raqamini yozing.")
     elif uid==ADMIN and cmd=="/admin":
-        send(uid,"ADMIN BOSHQARUVI\n\nBuyurtmalar\n/all — barcha buyurtmalar\n/done ID — qo‘lda yakunlash\n/refund ID — to‘lovni qaytarish\n\nMoliyaviy hisobot\n/report day — bugun\n/report month — oy bo‘yicha\n/price ID NARX — Stars narxini sozlash\n\nYuPay\n/match — mahsulotlarni solishtirish\n/supplier — holat va balans\n/supplier_catalog NOM — ulgurji narxlar\n\nMijozlar\n/reply USER_ID matn — javob yuborish\n\nXaridor menyusi: /start")
+        import webstore
+        send(uid,"ADMIN BOSHQARUVI\n\nMustaqil sayt (UZS): "+("ochiq" if webstore.ready() else "to‘lov yopiq")+"\n/weborders — sayt buyurtmalari\n/webprices — mahsulot ro‘yxati\n/webprice ID SO‘M — tasdiqlangan narxni sozlash\n/webpaid ID SUMMA TRANZAKSIYA_ID — bank yoki merchant tizimida tekshirgan to‘lovni belgilash\n/webdone ID [kod yoki izoh] — yetkazilganini belgilash\n/webcancel ID — to‘lanmagan buyurtmani bekor qilish\n\nAvvalgi Telegram buyurtmalari: /all /done /refund /report\nYuPay: /supplier /supplier_catalog /match (xarid o‘chiq)\nMijozlar: /reply USER_ID matn")
+    elif uid==ADMIN and cmd in ("/weborders","/webprices","/webprice","/webpaid","/webdone","/webcancel"):
+        import webstore
+        if cmd=="/weborders":
+            rows=webstore.admin_orders()
+            send(uid,"\n\n".join(webstore.describe(r) for r in rows) or "Sayt buyurtmalari yo‘q.")
+        elif cmd=="/webprices":
+            send(uid,"\n".join(f"{p['id']}. {p['game']} {p['label']} — "+(webstore.money(p['price']) if p['price'] else "sozlanmagan") for p in webstore.products()))
+        elif cmd=="/webprice" and len(args)==3 and all(x.isdecimal() and len(x)<=10 for x in args[1:]):
+            try: ok=webstore.set_price(int(args[1]),int(args[2]))
+            except ValueError as exc: send(uid,str(exc)); return
+            send(uid,"So‘mdagi narx saqlandi." if ok else "Mahsulot topilmadi.")
+        elif cmd=="/webpaid" and len(args)==4 and all(x.isdecimal() and len(x)<=10 for x in args[1:3]):
+            ok=webstore.mark_paid(int(args[1]),int(args[2]),args[3])
+            send(uid,"Tekshirilgan to‘lov belgilandi. Yetkazgandan keyin /webdone ID." if ok else "Summa, holat yoki tranzaksiya ID mos emas.")
+        elif cmd in ("/webdone","/webcancel") and len(args)>=2 and args[1].isdecimal() and len(args[1])<=10:
+            if cmd=="/webdone": ok=webstore.mark_done(int(args[1]),text.split(maxsplit=2)[2] if len(args)>2 else "")
+            elif len(args)==2: ok=webstore.cancel(int(args[1]))
+            else: ok=False
+            send(uid,"Holat yangilandi." if ok else "Buyurtma yoki holat mos emas.")
+        else: send(uid,"Buyruq shakli uchun /admin.")
     elif cmd in ("/supplier","/supplier_catalog","/match"):
         if uid!=ADMIN or m.get("chat",{}).get("type")!="private":
             return
@@ -355,11 +344,8 @@ def handle(m):
         if tg("refundStarPayment",user_id=o["user_id"],telegram_payment_charge_id=o["charge_id"]):
             transition(oid,"paid","refunded")
             send(o["user_id"],f"#{oid} to’lovi qaytarildi."); send(uid,"To’lov qaytarildi.")
-    elif uid==ADMIN and cmd=="/price" and len(args)==3 and all(x.isdigit() for x in args[1:]):
-        pid,price=map(int,args[1:])
-        if not 1<=price<=100000: send(uid,"Narx noto’g’ri."); return
-        with connect() as c: count=c.execute("UPDATE products SET price=? WHERE id=?",(price,pid)).rowcount
-        send(uid,"Stars narxi yangilandi." if count else "Mahsulot topilmadi.")
+    elif uid==ADMIN and cmd=="/price":
+        send(uid,"Stars narxlari yopilgan. Mustaqil sayt uchun /webprice ID SO‘M.")
     elif uid==ADMIN and cmd=="/reply" and len(args)>=3 and args[1].isdigit():
         send(int(args[1]),"Administrator: "+text.split(maxsplit=2)[2]); send(uid,"Yuborildi.")
     elif text: send(uid,faq(uid,text))
@@ -377,20 +363,12 @@ def ready_for_payment(o):
     return fulfillment.funds_available(json.loads(job["plan"]),reserved)
 
 def checkout(q):
-    oid=None
-    try:
-        if q["invoice_payload"].startswith("donat:"): oid=int(q["invoice_payload"][6:])
-        o=get_order(oid)
-        ok=bool(o and o["user_id"]==q["from"]["id"] and o["status"]=="confirmed" and q["currency"]=="XTR" and q["total_amount"]==o["total"] and fulfillment.ENABLED==bool(delivery_job(oid)))
-    except (KeyError,ValueError,TypeError): ok=False
-    if ok: ok=ready_for_payment(o)
-    if ok: ok=transition(oid,"confirmed","checkout",q["from"]["id"])
-    kwargs={"pre_checkout_query_id":q["id"],"ok":ok}
-    if not ok: kwargs["error_message"]="Buyurtma holati, narxi yoki yetkazish imkoniyati o‘zgardi."
-    tg("answerPreCheckoutQuery",**kwargs)
+    # Reject even invoices generated before the switch; accept no new Stars charge.
+    tg("answerPreCheckoutQuery",pre_checkout_query_id=q["id"],ok=False,error_message="Telegram ichida yangi to‘lovlar yopilgan.")
 
 def main():
-    if fulfillment.ENABLED and not (fulfillment.KEY and fulfillment.MAX_COST): raise SystemExit("YuPay maxfiy kaliti va xarajat limiti talab qilinadi.")
+    # Independent storefront never initiates supplier purchases.
+    fulfillment.ENABLED=False
     if not TOKEN or not ADMIN: raise SystemExit("BOT_TOKEN va ADMIN_ID sozlanishi kerak.")
     if APP_URL and not APP_URL.startswith("https://"): raise SystemExit("MINI_APP_URL HTTPS bo’lishi kerak.")
     logging.basicConfig(level=logging.INFO)
@@ -398,17 +376,23 @@ def main():
     info=tg("getMe")
     log.info("Bot ishga tushdi: @%s",info.get("username"))
     register_commands()
+    try: tg("setChatMenuButton",menu_button={"type":"commands"})
+    except Exception: log.warning("Telegram menyu tugmasini sozlab bo‘lmadi.")
     def delivery_loop():
         while True:
             try: process_delivery()
             except Exception as exc: log.warning("Yetkazish xatosi: %s",type(exc).__name__)
             time.sleep(3)
-    if fulfillment.ENABLED: threading.Thread(target=delivery_loop,daemon=True).start()
+    # No automatic fulfillment worker in independent store mode.
     offset=None
     while True:
         try:
             try: daily_report()
             except Exception: log.warning("Kunlik hisobot yuborilmadi")
+            try:
+                import webstore
+                webstore.alert_admin()
+            except Exception: log.warning("Sayt bildirishnomasi yuborilmadi")
             params={"timeout":25,"allowed_updates":["message","pre_checkout_query"]}
             if offset is not None: params["offset"]=offset
             for u in tg("getUpdates",**params):

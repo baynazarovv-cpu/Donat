@@ -37,6 +37,8 @@ class Review(unittest.TestCase):
             bot.handle(dict(m,text=f"/confirm {oid}"))
             payment=dict(invoice_payload=f"donat:{oid}",currency="XTR",total_amount=100)
             bot.checkout(dict(payment,id="test",**{"from":m["from"]}))
+            # Simulate a legacy checkout that had already been authorized before the switch.
+            self.assertTrue(bot.transition(oid,"pending","checkout",10))
             bot.handle(dict(m,successful_payment=dict(payment,telegram_payment_charge_id="test")))
             api.side_effect=[f.urllib.error.HTTPError("test",404,"",{},None),{},dict(plan,status="delivered",delivery={"artifact_kind":"topup_receipt","artifact":{"status":"completed"}})]
             bot.process_delivery();bot.process_delivery()

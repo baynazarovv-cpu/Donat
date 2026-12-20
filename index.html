@@ -1,121 +1,58 @@
-<!DOCTYPE html>
-<html lang="uz"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>DonatShop</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DonatShop24 — mustaqil do‘kon</title>
 <style>
-:root{--bg:#f2f4fb;--card:#fff;--tx:#10131f;--mu:#69708a;--ac:#3b6cff;--bd:#e1e5f2;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1020;--card:#171b30;--tx:#f1f3fb;--mu:#8d94b3;--bd:#262b47;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#0d1020;--card:#171b30;--tx:#f1f3fb;--mu:#8d94b3;--bd:#262b47;color-scheme:dark}
-*{box-sizing:border-box}
-html,body{margin:0}
-body{background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
-.w{max-width:480px;margin:0 auto;padding:14px}
-small{display:block;font-size:10px;letter-spacing:.06em;color:var(--mu);text-transform:uppercase}
-.top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
-.gr{flex:1;display:flex;flex-direction:column}
-.av{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#c77dff,#7b61ff)}
-.chip{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:8px 12px;cursor:pointer;font:inherit}
-.bal,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:10px}
-.bal strong{font-size:22px;display:block}
-.btn{background:var(--ac);color:#fff;border:0;border-radius:12px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer}
-.btn.big{width:100%;padding:14px;margin-top:4px}
-.btn.sm{padding:4px 12px}.btn:disabled{opacity:.42;cursor:not-allowed}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.two button{background:var(--card);border:1px solid var(--bd);color:var(--tx);border-radius:14px;padding:12px;font:inherit;font-weight:600;cursor:pointer}
-.ban{border-radius:18px;padding:18px;background:linear-gradient(120deg,#2b4bd8,#7a3ff0);color:#fff;margin:12px 0}
-.ban small{color:#cdd6ff}.ban h2{margin:4px 0;font-size:20px}.ban p{margin:0;font-size:13px;opacity:.85}
-.kt{text-align:center;color:var(--ac);letter-spacing:.06em;margin:18px 0 12px;font-size:20px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.cat{aspect-ratio:3/4;border:0;border-radius:16px;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:10px;text-align:left;position:relative;overflow:hidden;cursor:pointer;font:inherit}
-.em{position:absolute;top:14px;left:50%;transform:translateX(-50%);font-size:42px}
-.cat b{font-size:13px;line-height:1.15}
-.cat i{font-style:normal;font-size:9px;background:rgba(255,255,255,.22);border-radius:8px;padding:3px 6px;margin-top:5px}
-.mu{color:var(--mu);text-align:center}
-.r{display:flex;align-items:center;gap:8px;font-weight:600}
-.x{background:none;border:0;color:var(--mu);font-size:16px;cursor:pointer}
-.st{font-size:11px;background:rgba(255,170,0,.18);color:#b36b00;padding:4px 8px;border-radius:8px}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;background:var(--card);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
-nav button{flex:1;background:none;border:0;color:var(--mu);font:inherit;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;border-radius:12px;cursor:pointer}
-nav .on{background:var(--ac);color:#fff}
-.sh{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:5}
-.sh.on{display:flex}
-.sc{background:var(--bg);width:100%;max-width:480px;max-height:85%;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
-.hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:18px}
-input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;margin-bottom:8px}
-#t{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#222;color:#fff;padding:10px 14px;border-radius:12px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;font-size:13px}
-</style></head><body>
-<div class="w" id="app"></div>
-<nav>
-<button data-v="home" onclick="go('home')"><span>🏠</span>Asosiy</button>
-<button data-v="cart" onclick="go('cart')"><span>🛒</span>Savat <span id="cn"></span></button>
-<button data-v="hist" onclick="go('hist')"><span>🕘</span>Buyurtmalar tarixi</button>
-</nav>
-<div class="sh" id="sh" onclick="if(event.target==this)shut()"></div>
-<div id="t"></div>
+:root{color-scheme:dark;--bg:#0b101a;--panel:#131c2c;--line:#26334a;--text:#f4f7fe;--sub:#a7b6ce;--accent:#a5ef67}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}main,header{max-width:1100px;margin:auto;padding:22px}header{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--line)}.logo{font-size:22px;font-weight:800;letter-spacing:-.55px}.logo b{color:var(--accent)}.currency{color:var(--sub);font-size:13px}.hero{padding:26px 0 20px}h1{font-size:clamp(28px,6vw,46px);line-height:1.15;margin:8px 0 10px;letter-spacing:-1.4px}h2{font-size:21px;margin:0 0 16px}h3{margin:0}.hero p,.muted{color:var(--sub)}.notice{padding:14px 16px;background:#202b36;border:1px solid #485562;border-radius:12px;margin:0 0 22px}.notice.good{border-color:#54743f;background:#182a20}nav{display:flex;gap:8px;overflow:auto;padding:8px 0 18px}button,input{font:inherit}button{border:1px solid var(--line);border-radius:10px;padding:11px 15px;background:#1a2638;color:var(--text);cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button.active,button.primary{background:var(--accent);border-color:var(--accent);color:#122016;font-weight:700}button:disabled{opacity:.46;cursor:not-allowed}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:13px}.product{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:16px;display:flex;flex-direction:column;gap:8px}.game{color:var(--sub);font-size:13px}.price{font-weight:750;font-size:18px;margin:4px 0 6px}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:24px 0}label{display:block;margin-bottom:6px;font-weight:650}input{width:100%;padding:12px;border:1px solid var(--line);background:#0b101a;border-radius:9px;color:var(--text)}.actions{display:flex;gap:10px;margin-top:15px;flex-wrap:wrap}.result{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;padding:12px 0;color:var(--sub)}footer{color:var(--sub);font-size:13px;border-top:1px solid var(--line);margin-top:28px;padding:18px 0}a{color:var(--accent)}[hidden]{display:none!important}@media(max-width:500px){main,header{padding:16px}.grid{grid-template-columns:1fr 1fr;gap:10px}.product{padding:12px}.product button{padding:9px;font-size:13px}.price{font-size:15px}}
+</style>
+</head>
+<body>
+<header><div class="logo">DonatShop<b>24</b></div><div class="currency">UZS · so‘m</div></header>
+<main>
+<section class="hero"><h1>O‘yinlar uchun donat</h1><p>Mahsulot tanlang, kerakli ID kiriting. Yetkazish administrator tomonidan bajariladi.</p></section>
+<div id="notice" class="notice" role="status">Katalog yuklanmoqda…</div>
+<section id="store"><h2>Mahsulotlar</h2><nav id="filters" aria-label="Mahsulot kategoriyalari"></nav><div class="grid" id="products"></div></section>
+<section class="card" id="checkout" hidden><h2>Buyurtmani rasmiylashtirish</h2><p id="selected"></p>
+<form id="orderForm"><label for="target" id="targetLabel">O‘yin ID</label><input required id="target" maxlength="120" autocomplete="off" placeholder="O‘yin ID yoki foydalanuvchi nomi"><p class="muted">Parol, SMS kod yoki karta ma’lumotlarini kiritmang. ID ni diqqat bilan tekshiring.</p><div class="actions"><button type="submit" class="primary" id="submit">Buyurtma yaratish</button><button type="button" id="close">Bekor qilish</button></div></form><div class="result" id="orderError" role="alert"></div></section>
+<section class="card"><h2>Buyurtma holati</h2><form id="statusForm"><label for="token">Shaxsiy kuzatuv kodi</label><input id="token" required autocomplete="off" minlength="64" maxlength="64" placeholder="Buyurtma kodi"><div class="actions"><button type="submit">Tekshirish</button></div></form><div class="result" id="status" role="status"></div></section>
+<footer><div id="support"></div>DonatShop24 · Mustaqil veb-do‘kon. Mahsulotlar qo‘lda yetkaziladi.</footer>
+</main>
 <script>
-const C=[
-{n:"Mobile Legends",s:"ALMAZ & PASS",e:"⚔️",g:["#5b3df5","#c13bd6"],f:["Player ID","Server ID"],p:["86 almaz","172 almaz","344 almaz","Haftalik pass"]},
-{n:"PUBG Mobile",s:"UC & PRIME",e:"🪖",g:["#3a4a5c","#a8741a"],f:["Player ID"],p:["60 UC","325 UC","660 UC"]},
-{n:"Free Fire",s:"ALMAZ & OBUNA",e:"🔥",g:["#f0620f","#7b1fa2"],f:["Player ID"],p:["100 almaz","310 almaz","Haftalik obuna"]},
-{n:"Telegram Stars",s:"STARS",e:"⭐",g:["#2b7cff","#8a5cf6"],f:["Telegram username"],p:["50 Stars","100 Stars","500 Stars"]},
-{n:"Telegram Premium",s:"PREMIUM",e:"💎",g:["#6a4cff","#d04cc4"],f:["Telegram username"],p:["3 oy","6 oy","12 oy"]},
-{n:"Steam",s:"WALLET USD",e:"🎮",g:["#1b2838","#2a6f97"],f:["Steam login"],p:["5 USD","10 USD","20 USD"]}
-];
-const $=s=>document.querySelector(s);
-let v="home",cart=[],prices=new Map(),catalogState="loading",activeCategory=null;
-const productKey=(game,label)=>JSON.stringify([game,label]);
-const priceOf=(game,label)=>prices.get(productKey(game,label))||0;
-async function loadCatalog(){
-  catalogState="loading";draw();
-  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),8000);
-  try{
-    const response=await fetch("/api/catalog",{cache:"no-store",signal:controller.signal});
-    if(!response.ok)throw Error("unavailable");
-    const data=await response.json();
-    if(data.currency!=="XTR"||!Array.isArray(data.products))throw Error("invalid");
-    prices=new Map(data.products.filter(p=>typeof p.game==="string"&&typeof p.label==="string"&&Number.isSafeInteger(p.price)&&p.price>=0).map(p=>[productKey(p.game,p.label),p.price]));
-    catalogState="ready";
-  }catch(e){prices=new Map();catalogState="error"}
-  finally{clearTimeout(timer);draw();if(activeCategory!==null)openC(activeCategory)}
+'use strict';
+const $=id=>document.getElementById(id);
+const money=n=>new Intl.NumberFormat('uz-UZ').format(n)+' so‘m';
+const insideTelegram=/Telegram/i.test(navigator.userAgent)||/tgWebApp(?:Data|Version|Platform)/i.test(location.hash);
+let catalog=[],enabled=false,category='Hammasi',current=null,pendingToken=null;
+const requestId=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+const node=(tag,text,cls)=>{let e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
+function render(){
+ $('filters').replaceChildren();
+ for(const game of ['Hammasi',...new Set(catalog.map(p=>p.game))]){
+  const b=node('button',game,category===game?'active':'');b.type='button';b.setAttribute('aria-pressed',String(category===game));b.onclick=()=>{category=game;render()};$('filters').append(b);
+ }
+ $('products').replaceChildren();
+ for(const p of catalog.filter(p=>category==='Hammasi'||p.game===category)){
+  const card=node('article','','product');card.append(node('div',p.game,'game'),node('h3',p.label),node('div',p.price>0?money(p.price):'Narx tasdiqlanmagan','price'));
+  const b=node('button',enabled&&p.price>0?'Tanlash':'Hozircha yopiq');b.disabled=!enabled||p.price<=0;b.onclick=()=>select(p);card.append(b);$('products').append(card);
+ }
 }
-const F=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g," ");
-const E=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
-function toast(t){const b=$("#t");b.textContent=t;b.style.opacity=1;clearTimeout(toast.i);toast.i=setTimeout(()=>b.style.opacity=0,2200)}
-function go(x){v=x;draw()}
-function theme(){const r=document.documentElement;const d=r.dataset.theme?r.dataset.theme=="dark":matchMedia("(prefers-color-scheme: dark)").matches;r.dataset.theme=d?"light":"dark"}
-function draw(){
-let h="";
-if(v=="home"){
-const u=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initDataUnsafe&&Telegram.WebApp.initDataUnsafe.user;
-h=`<div class="top"><div class="av"></div><div class="gr"><small>Salom,</small><b>${E(u?u.first_name:"do’st")}</b></div><button class="chip" onclick="theme()">🌙</button></div>
-<div class="bal"><div><small>To’lov</small><strong>Buyurtma bo’yicha</strong></div><button class="btn" onclick="toast('To’lov Telegram Stars orqali, bot chatida')">Ma’lumot</button></div>
-<div class="two"><button onclick="toast('Bot chatiga qayting')">✈️ Bizning telegram</button><button onclick="toast('Bot chatiga savolingizni yozing')">🎧 Yordam</button></div>
-<div class="ban"><small>Maxsus</small><h2>DonatShop24</h2><p>O’yin va mahsulotni tanlang</p></div>
-${catalogState==="loading"?'<p class="mu">Narxlar yuklanmoqda…</p>':catalogState==="error"?'<div class="row"><span>Do’kon vaqtincha mavjud emas.</span><button class="btn sm" onclick="loadCatalog()">Qayta urinish</button></div>':![...prices.values()].some(p=>p>0)?'<p class="mu">Savdo hali ochilmagan. Narxlar tayyorlanmoqda.</p>':''}
-<h3 class="kt">KATEGORIYALAR</h3>
-<div class="grid">${C.map((c,i)=>`<button class="cat" style="background:linear-gradient(145deg,${c.g[0]},${c.g[1]})" onclick="openC(${i})"><span class="em">${c.e}</span><b>${c.n}</b><i>${c.s}</i></button>`).join("")}</div>`;
-}else if(v=="cart"){
-const t=cart.reduce((a,x)=>a+priceOf(x.g,x.l),0),ready=cart.every(x=>priceOf(x.g,x.l)>0);
-h=`<h3 class="kt">SAVAT</h3>`+(cart.length?cart.map((x,i)=>`<div class="row"><div><b>${E(x.g)}: ${E(x.l)}</b><small>${E(x.id)}</small></div><div class="r">${priceOf(x.g,x.l)>0?F(priceOf(x.g,x.l))+" ⭐":"Mavjud emas"}<button class="x" onclick="del(${i})">✕</button></div></div>`).join("")+`<div class="row"><b>Jami</b><b>${ready?F(t)+" ⭐":"Tasdiqlanmagan"}</b></div><button class="btn big" onclick="order()" ${ready?"":"disabled"}>Buyurtma berish</button>`:`<p class="mu">Savat bo’sh. Asosiy sahifadan o’yin tanlang.</p>`);
-}else{
-h=`<h3 class="kt">BUYURTMALAR TARIXI</h3><p class="mu">Buyurtma tarixini bot chatida /orders orqali ko’ring</p>`;
+function select(p){current=p;pendingToken=null;$('checkout').hidden=false;$('selected').textContent=p.game+' — '+p.label+' · '+money(p.price);$('targetLabel').textContent=p.game==='Mobile Legends'?'O‘yin ID / server ID':'O‘yin ID yoki foydalanuvchi nomi';$('target').placeholder=p.game==='Mobile Legends'?'ID / server ID':'ID yoki username';$('target').value='';$('orderError').textContent='';$('checkout').scrollIntoView({behavior:'smooth'});$('target').focus()}
+$('close').onclick=()=>{$('checkout').hidden=true;current=null};
+async function api(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const j=await r.json();if(!r.ok)throw new Error(j.error||'Xatolik');return j}
+function display(o){
+ $('token').value=o.token;
+ let t='Buyurtma W'+o.id+'\n'+o.game+' — '+o.label+'\nID: '+o.target+'\nSumma: '+money(o.total)+'\nHolat: '+o.status_label;
+ if(o.delivery_note)t+='\n\nYetkazilgan mahsulot: '+o.delivery_note;
+ if(o.instructions)t+='\n\nTo‘lov yo‘riqnomasi:\n'+o.instructions+'\n\nAdministrator bank yoki to‘lov tizimida tekshirganidan keyin holat yangilanadi.';
+ $('status').textContent=t+'\n\nKuzatuv kodini saqlang. Uni boshqalarga bermang.';
+ $('status').scrollIntoView({behavior:'smooth'});
 }
-$("#app").innerHTML=h;
-document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
-$("#cn").textContent=cart.length||"";
-}
-function openC(i){const c=C[i];activeCategory=i;
-$("#sh").innerHTML=`<div class="sc"><div class="hd"><b>${c.n}</b><button class="x" onclick="shut()">✕</button></div>`+c.f.map((f,j)=>`<input id="f${j}" placeholder="${f}" autocomplete="off">`).join("")+c.p.map((p,j)=>{const price=priceOf(c.n,p);return `<div class="row"><span>${E(p)}</span><span class="r">${price?F(price)+" ⭐":catalogState==="loading"?"Yuklanmoqda…":"Mavjud emas"}<button class="btn sm" onclick="add(${i},${j})" ${price?"":"disabled"}>+</button></span></div>`}).join("")+`</div>`;
-$("#sh").className="sh on"}
-function shut(){activeCategory=null;$("#sh").className="sh"}
-function add(i,j){const c=C[i],price=priceOf(c.n,c.p[j]);if(!price){toast("Mahsulot hali sotuvda emas");return}const ids=c.f.map((f,k)=>$("#f"+k).value.trim());
-if(ids.some(x=>!x||x.length>80)){toast("Avval "+c.f.join(" va ")+" kiriting");return}
-if(cart.length>=15){toast("Savatda 15 ta mahsulotdan ortiq bo’lmasin");return}cart.push({g:c.n,l:c.p[j],id:ids.join(" / ")});toast("Savatga qo’shildi");draw()}
-function del(i){cart.splice(i,1);draw()}
-function order(){if(cart.some(x=>!priceOf(x.g,x.l))){toast("Mahsulot narxi hali tasdiqlanmagan");return}const w=window.Telegram&&Telegram.WebApp;if(!cart.length)return;if(w&&w.platform&&w.platform!=="unknown"){const data=JSON.stringify({items:cart.map(x=>({g:x.g,l:x.l,id:x.id}))});if(new TextEncoder().encode(data).length>4000){toast("Savat juda katta");return}try{w.sendData(data);toast("Bot chatidan tasdiqlashni kuting")}catch(e){toast("Bot chatidagi Do’kon tugmasidan oching")}return}toast("Buyurtma berish uchun Telegram botdan oching")}
-if(window.Telegram&&Telegram.WebApp) Telegram.WebApp.ready();
-draw();
-loadCatalog();
-</script></body></html>
-
+$('target').oninput=()=>{pendingToken=null};
+$('orderForm').onsubmit=async e=>{e.preventDefault();if(!enabled||!current)return;const b=$('submit');b.disabled=true;$('orderError').textContent='';try{pendingToken??=requestId();const o=await api('/api/order',{product_id:current.id,target:$('target').value,price:current.price,request_id:pendingToken});$('checkout').hidden=true;current=null;pendingToken=null;display(o)}catch(err){$('orderError').textContent=err.message}finally{b.disabled=false}};
+$('statusForm').onsubmit=async e=>{e.preventDefault();if(insideTelegram)return;try{display(await api('/api/status',{token:$('token').value.trim()}))}catch(err){$('status').textContent=err.message}};
+(async()=>{if(insideTelegram){$('notice').textContent='Telegram Mini App ichida savdo yoki to‘lov mavjud emas.';$('store').hidden=true;$('statusForm').hidden=true;return}try{const r=await fetch('/api/catalog',{cache:'no-store'});if(!r.ok)throw new Error();const j=await r.json();catalog=j.products;enabled=j.enabled;$('notice').textContent=enabled?'Buyurtmalar ochiq. To‘lov tekshirilgandan keyin mahsulot yetkaziladi.':'Katalog tayyor. Narxlar va to‘lov usuli egasi tomonidan tasdiqlangach buyurtmalar ochiladi.';$('notice').classList.toggle('good',enabled);if(j.support)$('support').textContent='Yordam: '+j.support;render()}catch(e){$('notice').textContent='Katalog vaqtincha yuklanmadi. Sahifani yangilang.'}})();
+</script>
+</body>
+</html>

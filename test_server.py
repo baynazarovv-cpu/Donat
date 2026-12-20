@@ -3,7 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.request import urlopen
 from urllib.error import HTTPError
-import bot, server
+import bot, server, webstore
 
 class PublicCatalogTest(unittest.TestCase):
     def setUp(self):
@@ -24,13 +24,16 @@ class PublicCatalogTest(unittest.TestCase):
         with urlopen(self.url+"/api/catalog") as response:
             data=json.load(response)
             self.assertEqual(response.headers["Cache-Control"],"no-store")
-        self.assertEqual(data["currency"],"XTR")
+        self.assertEqual(data["currency"],"UZS")
         self.assertEqual(len(data["products"]),19)
-        self.assertTrue(all(p["price"]==0 and set(p)=={"game","label","price"} for p in data["products"]))
+        self.assertTrue(all(p["price"]==0 and set(p)=={"id","game","label","price"} for p in data["products"]))
         with bot.connect() as c:
             c.execute("UPDATE products SET price=25 WHERE id=1")
         with urlopen(self.url+"/api/catalog") as response:
-            self.assertEqual(json.load(response)["products"][0]["price"],25)
+            self.assertEqual(json.load(response)["products"][0]["price"],0)
+        webstore.set_price(1,25000)
+        with urlopen(self.url+"/api/catalog") as response:
+            self.assertEqual(json.load(response)["products"][0]["price"],25000)
         with self.assertRaises(HTTPError) as result:
             urlopen(self.url+"/api/orders")
         self.assertEqual(result.exception.code,404)

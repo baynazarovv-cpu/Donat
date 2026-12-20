@@ -39,8 +39,10 @@ class ShopTest(unittest.TestCase):
         with patch.object(bot,"tg") as api:
             bot.checkout(q); self.assertFalse(api.call_args.kwargs["ok"])
             q["total_amount"]=25
-            bot.checkout(q); self.assertTrue(api.call_args.kwargs["ok"])
             bot.checkout(q); self.assertFalse(api.call_args.kwargs["ok"])
+            bot.checkout(q); self.assertFalse(api.call_args.kwargs["ok"])
+        # A legacy order already authorized before deployment can still be reconciled.
+        self.assertTrue(bot.transition(oid,"confirmed","checkout",10))
         m={"chat":{"type":"private"},"from":{"id":10},"successful_payment":{"invoice_payload":f"donat:{oid}","currency":"XTR","total_amount":25,"telegram_payment_charge_id":"charge"}}
         with patch.object(bot,"send"):
             bot.handle(m); bot.handle(m)
